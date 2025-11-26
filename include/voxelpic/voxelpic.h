@@ -1,6 +1,49 @@
 #ifndef _VOXELPIC_H_
 #define _VOXELPIC_H_
 
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
 
+typedef union voxelpic_vec4_s {
+  float values[4];
+  struct {
+    float x;
+    float y;
+    float z;
+    float w;
+  };
+} voxelpicVec4;
+
+typedef struct voxelpic_pointcloud_s {
+  size_t size;
+  size_t capacity;
+  voxelpicVec4 *positions;
+  voxelpicVec4 *colors;
+} voxelpicPointCloud;
+
+typedef void voxelpicOcTree;
+typedef uint_least32_t voxelpicEnum;
+
+#define VPIC_OK 0
+#define VPIC_ERROR 1
+#define VPIC_INVALID_LEVEL 2
+#define VPIC_BAD_POINTER 3
+#define VPIC_TOO_SMALL 4
+
+voxelpicPointCloud *voxelpicPointCloudNew(size_t size);
+void voxelpicPointCloudFree(voxelpicPointCloud *cloud);
+
+voxelpicOcTree *voxelpicOcTreeNew(const voxelpicPointCloud *point_cloud,
+                                  size_t min_level, size_t max_level,
+                                  bool normalize_cloud);
+void voxelpicOcTreeFree(voxelpicOcTree *octree);
+size_t voxelpicOcTreeMinLevel(const voxelpicOcTree *octree);
+size_t voxelpicOcTreeMaxLevel(const voxelpicOcTree *octree);
+voxelpicEnum voxelpicOcTreeLevelSize(const voxelpicOcTree *octree, size_t level,
+                                     size_t *num_voxels);
+voxelpicEnum voxelpicOcTreeLevelToCloud(const voxelpicOcTree *octree,
+                                        size_t level,
+                                        voxelpicPointCloud *cloud);
 
 #endif
