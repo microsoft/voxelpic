@@ -24,26 +24,7 @@ project( voxelpic VERSION ${VOXELPIC_VERSION} LANGUAGES C)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# --- Fetch zlib first ---
-FetchContent_Declare(
-    zlib
-    URL https://zlib.net/zlib-1.3.1.tar.gz
-    DOWNLOAD_EXTRACT_TIMESTAMP ON
-)
-FetchContent_MakeAvailable(zlib)
-
-# --- Fetch libpng ---
-FetchContent_Declare(
-    libpng
-    URL https://github.com/pnggroup/libpng/archive/refs/tags/v1.6.51.tar.gz
-    DOWNLOAD_EXTRACT_TIMESTAMP ON
-)
-
-# Pass zlib location to libpng before making it available
-set(ZLIB_INCLUDE_DIR "${zlib_SOURCE_DIR}" CACHE INTERNAL "")
-set(ZLIB_LIBRARY zlibstatic CACHE INTERNAL "") # or zlib for shared
-
-FetchContent_MakeAvailable(libpng)
+find_package(PNG)
 
 find_program(CLANG_FORMAT NAMES clang-format-18 )
 
@@ -69,7 +50,7 @@ add_subdirectory(src)
 set(INSTALL_CONFIGDIR cmake)
 set(INSTALL_LIBDIR lib)
 set(INSTALL_INCLUDEDIR include)
-set(VOXELPIC_INSTALL_TARGETS voxelpic png_static)
+set(VOXELPIC_INSTALL_TARGETS voxelpic)
 
 install(TARGETS ${VOXELPIC_INSTALL_TARGETS}
   EXPORT ${PROJECT_NAME}_Targets

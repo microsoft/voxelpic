@@ -3,19 +3,26 @@
 #include <string.h>
 
 typedef voxelpicVec4 Vec;
+const Vec BOUNDS_MIN = {-1.0f, -1.0f, -1.0f, 1.0f};
+const Vec BOUNDS_MAX = {1.0f, 1.0f, 1.0f, 1.0f};
+const Vec VEC_ZERO = {0.0f, 0.0f, 0.0f, 0.0f};
 
 typedef struct voxel_s {
-  int_least16_t pos[3];
-  int_least64_t index;
+  union {
+    int_least16_t pos[3];
+    int_least64_t index;
+  };
+
+  Vec position;
+  Vec center;
+  Vec color;
 } Voxel;
 
 typedef struct level_s {
   size_t level;
-  float side_length;
+  int_least16_t side;
   size_t num_voxels;
   Voxel *voxels;
-  Vec *centers;
-  Vec *colors;
 } Level;
 
 typedef struct bounding_box_s {
@@ -70,50 +77,51 @@ typedef struct cloud_stats_s {
   Vec std;
 } CloudStats;
 
-inline void vec4_add(Vec *lhs, Vec *rhs, Vec *out) {
+inline void vec4_add(const Vec *lhs, const Vec *rhs, Vec *out) {
   for (size_t i = 0; i < 4; ++i) {
     out->values[i] = lhs->values[i] + rhs->values[i];
   }
 }
 
-inline void vec4_muladd(Vec *lhs, float rhs0, Vec *rhs1, Vec *out) {
+inline void vec4_muladd(const Vec *lhs, float rhs0, const Vec *rhs1, Vec *out) {
   for (size_t i = 0; i < 4; ++i) {
     out->values[i] = lhs->values[i] + rhs0 * rhs1->values[i];
   }
 }
 
-inline void vec4_vecmuladd(Vec *lhs, Vec *rhs0, Vec *rhs1, Vec *out) {
+inline void vec4_vecmuladd(const Vec *lhs, const Vec *rhs0, const Vec *rhs1,
+                           Vec *out) {
   for (size_t i = 0; i < 4; ++i) {
     out->values[i] = lhs->values[i] + rhs0->values[i] * rhs1->values[i];
   }
 }
 
-inline void vec4_sub(Vec *lhs, Vec *rhs, Vec *out) {
+inline void vec4_sub(const Vec *lhs, Vec *rhs, Vec *out) {
   for (size_t i = 0; i < 4; ++i) {
     out->values[i] = lhs->values[i] - rhs->values[i];
   }
 }
 
-inline void vec4_mul(Vec *lhs, float rhs, Vec *out) {
+inline void vec4_mul(const Vec *lhs, float rhs, Vec *out) {
   for (size_t i = 0; i < 4; ++i) {
     out->values[i] = lhs->values[i] * rhs;
   }
 }
 
-inline void vec4_vecmul(Vec *lhs, Vec *rhs, Vec *out) {
+inline void vec4_vecmul(const Vec *lhs, const Vec *rhs, Vec *out) {
   for (size_t i = 0; i < 4; ++i) {
     out->values[i] = lhs->values[i] * rhs->values[i];
   }
 }
 
-inline void vec4_inv(Vec *v, Vec *out) {
+inline void vec4_inv(const Vec *v, Vec *out) {
   const float EPS = 1e-10f;
   for (size_t i = 0; i < 4; ++i) {
     out->values[i] = 1.0 / (v->values[i] + EPS);
   }
 }
 
-CloudStats compute_stats(Vec *vector, size_t size) {
+static CloudStats compute_stats(const Vec *vector, size_t size) {
   CloudStats stats;
   memset(stats.mean.values, 0, sizeof(float) * 4);
   memset(stats.std.values, 0, sizeof(float) * 4);
@@ -123,7 +131,7 @@ CloudStats compute_stats(Vec *vector, size_t size) {
   }
 
   Vec delta, delta2;
-  Vec *vec_ptr = vector;
+  const Vec *vec_ptr = vector;
   float scale = 0;
   for (size_t i = 0; i < size; ++i, ++vec_ptr) {
     scale = 1.0f / (i + 1);
@@ -141,8 +149,51 @@ CloudStats compute_stats(Vec *vector, size_t size) {
   return stats;
 }
 
-const voxelpicVec4 BOUNDS_MIN = {-1, -1, -1, 1};
-const voxelpicVec4 BOUNDS_MAX = {1, 1, 1, 1};
+int compare_voxels(const void *lhs_opaque, const void *rhs_opaque) {
+  Voxel *lhs = (Voxel *)lhs_opaque;
+  Voxel *rhs = (Voxel *)rhs_opaque;
+  return lhs->index - rhs->index;
+}
+
+void build_level(Level *level, Voxel *voxels, size_t size) {
+  qsort(voxels, size, sizeof(Voxel), compare_voxels);
+
+  // count the unique values
+  size_t num_voxels = 1;
+  Voxel *src_ptr = voxels;
+  int64_t last = src_ptr->index;
+  ++src_ptr;
+  for (size_t i = 1; i < size; ++i, ++src_ptr) {
+    if (src_ptr->index != last) {
+      num_voxels += 1;
+      last = src_ptr->index;
+    }
+  }
+
+  level->num_voxels = num_voxels;
+  level->voxels = malloc(num_voxels * sizeof(Voxel));
+  src_ptr = voxels;
+  Voxel *dst_ptr = level->voxels;
+
+  dst_ptr->center = src_ptr->center;
+  dst_ptr->color = src_ptr->color;
+  size_t count = 1;
+  last = src_ptr->index;
+  Vec delta = VEC_ZERO;
+  for (size_t i = 1; i < size; ++i, ++src_ptr) {
+    if (src_ptr->index != last) {
+      ++dst_ptr;
+      count = 1;
+      dst_ptr->center = src_ptr->center;
+      dst_ptr->color = src_ptr->color;
+      continue;
+    }
+
+    count += 1;
+    vec4_sub(&src_ptr->color, &dst_ptr->color, &delta);
+    vec4_muladd(&dst_ptr->color, 1.0 / count, &src_ptr->color, &dst_ptr->color);
+  }
+}
 
 voxelpicOcTree *voxelpicOcTreeNew(const voxelpicPointCloud *point_cloud,
                                   size_t min_level, size_t max_level,
@@ -153,46 +204,68 @@ voxelpicOcTree *voxelpicOcTreeNew(const voxelpicPointCloud *point_cloud,
   octree->bounds.min = BOUNDS_MIN;
   octree->bounds.max = BOUNDS_MAX;
 
-  voxelpicVec4 *positions =
-      alloc_simd_vector(sizeof(voxelpicVec4) * point_cloud->size);
+  size_t cloud_size = point_cloud->size;
+  size_t cloud_bytes = sizeof(Vec) * cloud_size;
+  Vec *positions = alloc_simd_vector(cloud_bytes);
   if (normalize_cloud) {
-    CloudStats stats = compute_stats(point_cloud->positions, point_cloud->size);
+    CloudStats stats = compute_stats(point_cloud->positions, cloud_size);
     Vec *src_ptr = point_cloud->positions;
     Vec *dst_ptr = positions;
     vec4_mul(&stats.std, 3, &octree->bounds.max);
     vec4_mul(&stats.std, -3, &octree->bounds.min);
     Vec scale;
     vec4_inv(&octree->bounds.max, &scale);
-    for (size_t i = 0; i < point_cloud->size; ++i, ++src_ptr, ++dst_ptr) {
+    for (size_t i = 0; i < cloud_size; ++i, ++src_ptr, ++dst_ptr) {
       vec4_sub(src_ptr, &stats.mean, dst_ptr);
       vec4_vecmul(dst_ptr, &scale, dst_ptr);
     }
   } else {
-    memcpy(positions, point_cloud->positions, sizeof(Vec) * point_cloud->size);
+    memcpy(positions, point_cloud->positions, cloud_bytes);
   }
 
-  // num_positions = len(positions)
-  // centroid = positions.mean(0)
-  // positions -= centroid
-  // voxels = np.zeros((num_positions, 3), np.int64)
-  // centers = np.zeros((num_positions, 3), np.float32)
-  // levels = []
-  // for level in range(0, max_level + 1):
-  //     if level >= min_level:
-  //         levels.append(Level.build(level, voxels, colors))
+  Voxel *voxels = malloc(sizeof(Voxel) * cloud_size);
+  Vec *position_ptr = positions;
+  Vec *color_ptr = point_cloud->colors;
+  for (size_t i = 0; i < cloud_size; ++i, ++position_ptr, ++color_ptr) {
+    voxels[i].index = 0;
+    voxels[i].position = *position_ptr;
+    voxels[i].color = *color_ptr;
+    voxels[i].center = VEC_ZERO;
+  }
 
-  //     test = positions > centers
-  //     voxels = voxels * 2
-  //     voxels[test] += 1
-  //     scale = 2 ** (-level - 1)
-  //     delta = np.where(test, scale, -scale)
-  //     centers += delta
+  float scale = 0.5f;
+  int_least16_t side = 1;
+  for (size_t level = 0; level < max_level + 1;
+       ++level, scale *= 0.5f, side *= 2) {
+    if (level >= min_level) {
+      Level *level_ptr = octree->levels + level - min_level;
+      level_ptr->level = level;
+      level_ptr->side = side;
+      build_level(level_ptr, voxels, cloud_size);
+    }
+
+    Voxel *voxel_ptr = voxels;
+    for (size_t i = 0; i < cloud_size; ++i, ++voxel_ptr) {
+      for (size_t j = 0; j < 3; ++j) {
+        if (voxel_ptr->position.values[j] > voxel_ptr->center.values[j]) {
+          voxel_ptr->pos[j] += 1;
+          voxel_ptr->center.values[j] += scale;
+        } else {
+          voxel_ptr->center.values[j] -= scale;
+        }
+      }
+    }
+  }
 
   return (voxelpicOcTree *)octree;
 }
 
 void voxelpicOcTreeFree(voxelpicOcTree *octree_opaque) {
   OcTree *octree = (OcTree *)octree_opaque;
+  for (size_t i = 0; i < octree->num_levels; ++i) {
+    free(octree->levels[i].voxels);
+  }
+
   free(octree->levels);
   free(octree);
 }
@@ -226,7 +299,7 @@ voxelpicEnum voxelpicOcTreeLevelSize(const voxelpicOcTree *octree_opaque,
 voxelpicEnum voxelpicOcTreeLevelToCloud(const voxelpicOcTree *octree_opaque,
                                         size_t level_index,
                                         voxelpicPointCloud *cloud) {
-  OcTree *octree = (OcTree *)octree_opaque;
+  const OcTree *octree = (OcTree *)octree_opaque;
   if (level_index < octree->min_level) {
     return VPIC_INVALID_LEVEL;
   }
@@ -236,7 +309,7 @@ voxelpicEnum voxelpicOcTreeLevelToCloud(const voxelpicOcTree *octree_opaque,
     return VPIC_INVALID_LEVEL;
   }
 
-  Level *level = octree->levels + index;
+  const Level *level = octree->levels + index;
 
   if (cloud == NULL) {
     return VPIC_BAD_POINTER;
@@ -261,7 +334,14 @@ voxelpicEnum voxelpicOcTreeLevelToCloud(const voxelpicOcTree *octree_opaque,
   }
 
   cloud->size = level->num_voxels;
-  memcpy(cloud->positions, level->centers, level->num_voxels * sizeof(Vec));
-  memcpy(cloud->colors, level->colors, level->num_voxels * sizeof(Vec));
+  const Voxel *voxel_ptr = level->voxels;
+  Vec *position_ptr = cloud->positions;
+  Vec *color_ptr = cloud->colors;
+  for (size_t i = 0; i < level->num_voxels;
+       ++i, ++voxel_ptr, ++position_ptr, ++color_ptr) {
+    *position_ptr = voxel_ptr->center;
+    *color_ptr = voxel_ptr->color;
+  }
+
   return VPIC_OK;
 }
