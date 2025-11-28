@@ -4,9 +4,10 @@ add_library(voxelpic STATIC voxelpic.c)
 
 add_library(voxelpic::voxelpic ALIAS voxelpic)
 
+
 target_link_libraries(voxelpic
   PUBLIC
-    png_static
+    m
 )
 
 target_include_directories( voxelpic

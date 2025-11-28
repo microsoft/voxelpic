@@ -21,6 +21,8 @@ message("Configure VOXELPIC_VERSION at ${VOXELPIC_VERSION}")
 
 project( voxelpic VERSION ${VOXELPIC_VERSION} LANGUAGES C)
 
+option(VOXELPIC_BUILD_TESTS "Specifies whether to build the tests" OFF)
+
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
@@ -46,6 +48,11 @@ else()
 endif()
 
 add_subdirectory(src)
+
+if(VOXELPIC_BUILD_TESTS)
+  enable_testing()
+  add_subdirectory(test)
+endif()
 
 set(INSTALL_CONFIGDIR cmake)
 set(INSTALL_LIBDIR lib)

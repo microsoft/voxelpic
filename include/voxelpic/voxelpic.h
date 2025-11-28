@@ -13,6 +13,12 @@ typedef union voxelpic_vec4_s {
     float z;
     float w;
   };
+  struct {
+    float r;
+    float g;
+    float b;
+    float a;
+  };
 } voxelpicVec4;
 
 typedef struct voxelpic_pointcloud_s {
@@ -30,13 +36,16 @@ typedef uint_least32_t voxelpicEnum;
 #define VPIC_INVALID_LEVEL 2
 #define VPIC_BAD_POINTER 3
 #define VPIC_TOO_SMALL 4
+#define VPIC_OUT_OF_MEMORY 5
+
+int voxelpicVec4Compare(voxelpicVec4 *lhs, voxelpicVec4 *rhs);
+int voxelpicVec3Compare(voxelpicVec4 *lhs, voxelpicVec4 *rhs);
 
 voxelpicPointCloud *voxelpicPointCloudNew(size_t size);
 void voxelpicPointCloudFree(voxelpicPointCloud *cloud);
 
-voxelpicOcTree *voxelpicOcTreeNew(const voxelpicPointCloud *point_cloud,
-                                  size_t min_level, size_t max_level,
-                                  bool normalize_cloud);
+voxelpicOcTree *voxelpicOcTreeNew(size_t min_level, size_t max_level);
+voxelpicEnum voxelpicOcTreeBuild(voxelpicOcTree *, const voxelpicPointCloud *point_cloud, bool normalize_cloud);
 void voxelpicOcTreeFree(voxelpicOcTree *octree);
 size_t voxelpicOcTreeMinLevel(const voxelpicOcTree *octree);
 size_t voxelpicOcTreeMaxLevel(const voxelpicOcTree *octree);
@@ -45,5 +54,7 @@ voxelpicEnum voxelpicOcTreeLevelSize(const voxelpicOcTree *octree, size_t level,
 voxelpicEnum voxelpicOcTreeLevelToCloud(const voxelpicOcTree *octree,
                                         size_t level,
                                         voxelpicPointCloud *cloud);
+
+const char *voxelpicError(voxelpicEnum errorCode);
 
 #endif
