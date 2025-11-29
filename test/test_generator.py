@@ -1,3 +1,4 @@
+import argparse
 import os
 import random
 import sys
@@ -76,9 +77,17 @@ def generate_point_cloud(path: str, level: int, bounds: Bounds,
 
 
 if __name__ == "__main__":
-    random.seed(20080524)
-    test_dir = os.path.dirname(__file__)
-    for level in range(1, 5):
-        path = os.path.join(test_dir, "files", f"voxels_{level}.txt")
+    parser = argparse.ArgumentParser("Test generator")
+    parser.add_argument("output_dir", type=str)
+    parser.add_argument("--max_level", type=int, default=6)
+    parser.add_argument("--seed", type=int, default=20080524)
+    args = parser.parse_args()
+
+    random.seed(args.seed)
+    if not os.path.exists(args.output_dir):
+        os.makedirs(args.output_dir)
+
+    for level in range(1, args.max_level + 1):
+        path = os.path.join(args.output_dir, f"voxels_{level}.txt")
         generate_point_cloud(path, level, Bounds(Vec(-1, -1, -1),
                                                  Vec(1, 1, 1)))

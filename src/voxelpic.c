@@ -363,9 +363,10 @@ voxelpicEnum voxelpicOcTreeBuild(voxelpicOcTree *octree_opaque,
     for (size_t i = 0; i < cloud_size; ++i, ++voxel_ptr) {
       for (size_t j = 0; j < 3; ++j) {
         if (voxel_ptr->position.values[j] > voxel_ptr->center.values[j]) {
-          voxel_ptr->pos[j] += 1;
+          voxel_ptr->pos[j] = (voxel_ptr->pos[j] * 2) + 1;
           voxel_ptr->center.values[j] += scale;
         } else {
+          voxel_ptr->pos[j] = voxel_ptr->pos[j] * 2;
           voxel_ptr->center.values[j] -= scale;
         }
       }

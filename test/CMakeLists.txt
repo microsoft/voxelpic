@@ -4,8 +4,14 @@ target_link_libraries(voxel_test
   voxelpic::voxelpic)
 
 
-add_test(NAME voxel_test_1 COMMAND voxel_test files/voxels_1.txt WORKING_DIRECTORY $<TARGET_FILE_DIR:voxel_test>)
+add_test(NAME voxel_test_1 COMMAND voxel_test voxels_1.txt WORKING_DIRECTORY $<TARGET_FILE_DIR:voxel_test>)
+add_test(NAME voxel_test_2 COMMAND voxel_test voxels_2.txt WORKING_DIRECTORY $<TARGET_FILE_DIR:voxel_test>)
+add_test(NAME voxel_test_3 COMMAND voxel_test voxels_3.txt WORKING_DIRECTORY $<TARGET_FILE_DIR:voxel_test>)
+add_test(NAME voxel_test_4 COMMAND voxel_test voxels_4.txt WORKING_DIRECTORY $<TARGET_FILE_DIR:voxel_test>)
+add_test(NAME voxel_test_5 COMMAND voxel_test voxels_5.txt WORKING_DIRECTORY $<TARGET_FILE_DIR:voxel_test>)
 
+find_package(Python REQUIRED)
 
 add_custom_command(TARGET voxel_test POST_BUILD
-                  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/../test/files $<TARGET_FILE_DIR:voxel_test>/files)
+                  COMMAND echo "Generating test files"
+                  COMMAND ${Python_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_generator.py $<TARGET_FILE_DIR:voxel_test>)
