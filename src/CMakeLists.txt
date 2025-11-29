@@ -4,9 +4,10 @@ add_library(voxelpic STATIC voxelpic.c)
 
 add_library(voxelpic::voxelpic ALIAS voxelpic)
 
+
 target_link_libraries(voxelpic
   PUBLIC
-    png_static
+    m
 )
 
 target_include_directories( voxelpic
@@ -18,3 +19,8 @@ target_include_directories( voxelpic
     ${CMAKE_CURRENT_SOURCE_DIR}
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../include/voxelpic>
 )
+
+if (VOXELPIC_SANITIZE)
+  target_compile_options(voxelpic PUBLIC -g -fsanitize=${VOXELPIC_SANITIZE} -fno-omit-frame-pointer)
+  target_link_libraries(voxelpic PUBLIC -fsanitize=${VOXELPIC_SANITIZE})
+endif()

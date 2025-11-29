@@ -21,29 +21,13 @@ message("Configure VOXELPIC_VERSION at ${VOXELPIC_VERSION}")
 
 project( voxelpic VERSION ${VOXELPIC_VERSION} LANGUAGES C)
 
+option(VOXELPIC_BUILD_TESTS "Specifies whether to build the tests" OFF)
+set(VOXELPIC_SANITIZE "" CACHE STRING "Argument to pass to sanitize (disabled by default)")
+
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# --- Fetch zlib first ---
-FetchContent_Declare(
-    zlib
-    URL https://zlib.net/zlib-1.3.1.tar.gz
-    DOWNLOAD_EXTRACT_TIMESTAMP ON
-)
-FetchContent_MakeAvailable(zlib)
-
-# --- Fetch libpng ---
-FetchContent_Declare(
-    libpng
-    URL https://github.com/pnggroup/libpng/archive/refs/tags/v1.6.51.tar.gz
-    DOWNLOAD_EXTRACT_TIMESTAMP ON
-)
-
-# Pass zlib location to libpng before making it available
-set(ZLIB_INCLUDE_DIR "${zlib_SOURCE_DIR}" CACHE INTERNAL "")
-set(ZLIB_LIBRARY zlibstatic CACHE INTERNAL "") # or zlib for shared
-
-FetchContent_MakeAvailable(libpng)
+find_package(PNG)
 
 find_program(CLANG_FORMAT NAMES clang-format-18 )
 
@@ -54,6 +38,7 @@ else()
   file(GLOB_RECURSE ALL_SOURCE_FILES CONFIGURE_DEPENDS
         src/*.c
         src/*.h
+        test/*.c
         include/voxelpic/*.h
   )
 
@@ -66,10 +51,15 @@ endif()
 
 add_subdirectory(src)
 
+if(VOXELPIC_BUILD_TESTS)
+  enable_testing()
+  add_subdirectory(test)
+endif()
+
 set(INSTALL_CONFIGDIR cmake)
 set(INSTALL_LIBDIR lib)
 set(INSTALL_INCLUDEDIR include)
-set(VOXELPIC_INSTALL_TARGETS voxelpic png_static)
+set(VOXELPIC_INSTALL_TARGETS voxelpic)
 
 install(TARGETS ${VOXELPIC_INSTALL_TARGETS}
   EXPORT ${PROJECT_NAME}_Targets
