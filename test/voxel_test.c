@@ -94,8 +94,7 @@ int main(int argc, const char *argv[]) {
     goto error;
   }
 
-  if(actual->size != expected->size)
-  {
+  if (actual->size != expected->size) {
     printf("FAIL: size mismatch: %zu != %zu\n", actual->size, expected->size);
     ret = 1;
     goto end;
@@ -105,16 +104,18 @@ int main(int argc, const char *argv[]) {
   voxelpicVec4 *aclr_ptr = actual->colors;
   voxelpicVec4 *epos_ptr = expected->positions;
   voxelpicVec4 *eclr_ptr = expected->colors;
-  for(size_t i=0; i<actual->size; ++i, ++apos_ptr, ++aclr_ptr, ++epos_ptr, ++eclr_ptr)
-  {
-    if(voxelpicVec3Compare(apos_ptr, epos_ptr)){
-      printf("%zu: (%f, %f, %f) != (%f, %f, %f)\n", i, apos_ptr->x, apos_ptr->y, apos_ptr->z, epos_ptr->x, epos_ptr->y, epos_ptr->z);
+  for (size_t i = 0; i < actual->size;
+       ++i, ++apos_ptr, ++aclr_ptr, ++epos_ptr, ++eclr_ptr) {
+    if (voxelpicVec3Compare(apos_ptr, epos_ptr)) {
+      printf("%zu: (%f, %f, %f) != (%f, %f, %f)\n", i, apos_ptr->x, apos_ptr->y,
+             apos_ptr->z, epos_ptr->x, epos_ptr->y, epos_ptr->z);
       ret = 1;
       goto end;
     }
 
-    if(voxelpicVec3Compare(aclr_ptr, eclr_ptr)){
-      printf("%zu: (%f, %f, %f) != (%f, %f, %f)\n", i, aclr_ptr->x, aclr_ptr->y, aclr_ptr->z, eclr_ptr->x, eclr_ptr->y, eclr_ptr->z);
+    if (voxelpicVec3Compare(aclr_ptr, eclr_ptr)) {
+      printf("%zu: (%f, %f, %f) != (%f, %f, %f)\n", i, aclr_ptr->x, aclr_ptr->y,
+             aclr_ptr->z, eclr_ptr->x, eclr_ptr->y, eclr_ptr->z);
       ret = 1;
       goto end;
     }

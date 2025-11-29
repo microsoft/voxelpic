@@ -45,7 +45,9 @@ voxelpicPointCloud *voxelpicPointCloudNew(size_t size);
 void voxelpicPointCloudFree(voxelpicPointCloud *cloud);
 
 voxelpicOcTree *voxelpicOcTreeNew(size_t min_level, size_t max_level);
-voxelpicEnum voxelpicOcTreeBuild(voxelpicOcTree *, const voxelpicPointCloud *point_cloud, bool normalize_cloud);
+voxelpicEnum voxelpicOcTreeBuild(voxelpicOcTree *,
+                                 const voxelpicPointCloud *point_cloud,
+                                 bool normalize_cloud);
 void voxelpicOcTreeFree(voxelpicOcTree *octree);
 size_t voxelpicOcTreeMinLevel(const voxelpicOcTree *octree);
 size_t voxelpicOcTreeMaxLevel(const voxelpicOcTree *octree);

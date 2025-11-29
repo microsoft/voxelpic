@@ -22,6 +22,7 @@ message("Configure VOXELPIC_VERSION at ${VOXELPIC_VERSION}")
 project( voxelpic VERSION ${VOXELPIC_VERSION} LANGUAGES C)
 
 option(VOXELPIC_BUILD_TESTS "Specifies whether to build the tests" OFF)
+set(VOXELPIC_SANITIZE "" CACHE STRING "Argument to pass to sanitize (disabled by default)")
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -37,6 +38,7 @@ else()
   file(GLOB_RECURSE ALL_SOURCE_FILES CONFIGURE_DEPENDS
         src/*.c
         src/*.h
+        test/*.c
         include/voxelpic/*.h
   )
 

@@ -60,14 +60,12 @@ void *alloc_simd_vector(size_t requested_size) {
   return aligned_malloc(size, ALIGNMENT);
 }
 
-int voxelpicVec4Compare(voxelpicVec4* lhs, voxelpicVec4 *rhs)
-{
-  for(size_t j=0; j<4; ++j)
-  {
-    if(lhs->values[j] < rhs->values[j]){
+int voxelpicVec4Compare(voxelpicVec4 *lhs, voxelpicVec4 *rhs) {
+  for (size_t j = 0; j < 4; ++j) {
+    if (lhs->values[j] < rhs->values[j]) {
       return -1;
     }
-    if(lhs->values[j] > rhs->values[j]){
+    if (lhs->values[j] > rhs->values[j]) {
       return 1;
     }
   }
@@ -75,15 +73,13 @@ int voxelpicVec4Compare(voxelpicVec4* lhs, voxelpicVec4 *rhs)
   return 0;
 }
 
-int voxelpicVec3Compare(voxelpicVec4* lhs, voxelpicVec4 *rhs)
-{
-  for(size_t j=0; j<3; ++j)
-  {
-    if(lhs->values[j] < rhs->values[j]){
+int voxelpicVec3Compare(voxelpicVec4 *lhs, voxelpicVec4 *rhs) {
+  for (size_t j = 0; j < 3; ++j) {
+    if (lhs->values[j] < rhs->values[j]) {
       return -1;
     }
 
-    if(lhs->values[j] > rhs->values[j]){
+    if (lhs->values[j] > rhs->values[j]) {
       return 1;
     }
   }
@@ -213,11 +209,11 @@ static CloudStats compute_stats(const Vec *vector, size_t size) {
 int compare_voxels(const void *lhs_opaque, const void *rhs_opaque) {
   Voxel *lhs = (Voxel *)lhs_opaque;
   Voxel *rhs = (Voxel *)rhs_opaque;
-  if(lhs->index < rhs->index){
+  if (lhs->index < rhs->index) {
     return -1;
   }
 
-  if(lhs->index > rhs->index){
+  if (lhs->index > rhs->index) {
     return 1;
   }
 
@@ -338,7 +334,8 @@ voxelpicEnum voxelpicOcTreeBuild(voxelpicOcTree *octree_opaque,
   Vec *position_ptr = positions;
   Vec *color_ptr = point_cloud->colors;
   Voxel *voxel_ptr = voxels;
-  for (size_t i = 0; i < cloud_size; ++i, ++position_ptr, ++color_ptr, ++voxel_ptr) {
+  for (size_t i = 0; i < cloud_size;
+       ++i, ++position_ptr, ++color_ptr, ++voxel_ptr) {
     voxel_ptr->index = 0;
     voxel_ptr->position = *position_ptr;
     voxel_ptr->color = *color_ptr;
