@@ -13,5 +13,5 @@ add_test(NAME voxel_test_5 COMMAND voxel_test voxels_5.txt WORKING_DIRECTORY $<T
 find_package(Python REQUIRED)
 
 add_custom_command(TARGET voxel_test POST_BUILD
-                  COMMAND echo "Generating test files"
+                  COMMAND echo Generating test files
                   COMMAND ${Python_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_generator.py $<TARGET_FILE_DIR:voxel_test>)

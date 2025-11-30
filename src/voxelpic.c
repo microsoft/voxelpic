@@ -376,7 +376,7 @@ end:
   }
 
   if (voxels) {
-    aligned_free(voxels);
+    free(voxels);
   }
 
   return ret;
