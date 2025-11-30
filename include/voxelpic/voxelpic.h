@@ -28,6 +28,16 @@ typedef struct voxelpic_pointcloud_s {
   voxelpicVec4 *colors;
 } voxelpicPointCloud;
 
+typedef union pixel_s {
+  struct {
+    uint_least8_t r;
+    uint_least8_t g;
+    uint_least8_t b;
+    uint_least8_t a;
+  };
+  uint_least32_t value;
+} voxelpicPixel;
+
 typedef void voxelpicOcTree;
 typedef uint_least32_t voxelpicEnum;
 
@@ -37,6 +47,7 @@ typedef uint_least32_t voxelpicEnum;
 #define VPIC_BAD_POINTER 3
 #define VPIC_TOO_SMALL 4
 #define VPIC_OUT_OF_MEMORY 5
+#define VPIC_OUT_OF_RANGE 6
 
 int voxelpicVec4Compare(voxelpicVec4 *lhs, voxelpicVec4 *rhs);
 int voxelpicVec3Compare(voxelpicVec4 *lhs, voxelpicVec4 *rhs);
@@ -58,5 +69,13 @@ voxelpicEnum voxelpicOcTreeLevelToCloud(const voxelpicOcTree *octree,
                                         voxelpicPointCloud *cloud);
 
 const char *voxelpicError(voxelpicEnum errorCode);
+
+voxelpicEnum voxelpicValueToColor(int_least16_t *value, int_least16_t *min,
+                                  int_least16_t *max, voxelpicPixel *pixels,
+                                  size_t count);
+
+voxelpicEnum voxelpicColorToValue(voxelpicPixel *pixels, int_least16_t min,
+                                  int_least16_t max, int_least16_t *value,
+                                  size_t count);
 
 #endif
