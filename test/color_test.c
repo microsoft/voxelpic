@@ -3,9 +3,9 @@
 #include "voxelpic/voxelpic.h"
 
 int range_explicit(int_least16_t min, int_least16_t max) {
-  int_least16_t input_values[VPIC_MAX_ENCODE_VALUE];
-  voxelpicPixel pixels[VPIC_MAX_ENCODE_VALUE];
-  int_least16_t output_values[VPIC_MAX_ENCODE_VALUE];
+  int_least16_t input_values[2048];
+  voxelpicPixel pixels[2048];
+  int_least16_t output_values[2048];
 
   int_least16_t value = min;
   size_t num_values = (size_t)(max - min);
@@ -38,9 +38,9 @@ int range_explicit(int_least16_t min, int_least16_t max) {
 }
 
 int range_implicit(int_least16_t min, int_least16_t max) {
-  int_least16_t input_values[VPIC_MAX_ENCODE_VALUE];
-  voxelpicPixel pixels[VPIC_MAX_ENCODE_VALUE];
-  int_least16_t output_values[VPIC_MAX_ENCODE_VALUE];
+  int_least16_t input_values[2048];
+  voxelpicPixel pixels[2048];
+  int_least16_t output_values[2048];
 
   size_t num_values = (size_t)(max - min);
   int_least16_t value = min;

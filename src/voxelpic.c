@@ -514,7 +514,7 @@ typedef voxelpicPixel Pixel;
 // we artificially limit the range to avoid errors at the wraparound
 const int_least16_t ENC_RANGE = 1274;
 const int_least16_t ENC_MIN = 128;
-const int_least16_t ENC_MAX = ENC_MIN + ENC_RANGE;
+const int_least16_t ENC_MAX = 1402;
 
 static inline void value_to_color(int_least16_t value, int_least16_t min,
                                   int_least16_t range, Pixel *pixel) {
