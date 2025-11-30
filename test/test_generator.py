@@ -79,7 +79,7 @@ def generate_point_cloud(path: str, level: int, bounds: Bounds,
 if __name__ == "__main__":
     parser = argparse.ArgumentParser("Test generator")
     parser.add_argument("output_dir", type=str)
-    parser.add_argument("--max_level", type=int, default=6)
+    parser.add_argument("--max_level", type=int, default=5)
     parser.add_argument("--seed", type=int, default=20080524)
     args = parser.parse_args()
 
@@ -89,5 +89,9 @@ if __name__ == "__main__":
 
     for level in range(1, args.max_level + 1):
         path = os.path.join(args.output_dir, f"voxels_{level}.txt")
+        if os.path.exists(path):
+            print(path, "exists, skipping")
+            continue
+
         generate_point_cloud(path, level, Bounds(Vec(-1, -1, -1),
-                                                 Vec(1, 1, 1)))
+                                                    Vec(1, 1, 1)))
