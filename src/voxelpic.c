@@ -517,9 +517,11 @@ const int_least16_t ENC_MIN = 128;
 const int_least16_t ENC_MAX = ENC_MIN + ENC_RANGE;
 
 static inline void value_to_color(int_least16_t value, int_least16_t min,
-                                  int_least16_t max, Pixel *pixel) {
-  assert(value >= min && value < max);
-  int_least16_t d_normal = (value - min) * ENC_RANGE / (max - min) + ENC_MIN;
+                                  int_least16_t range, Pixel *pixel) {
+  assert(value >= min && value < min + range);
+  const int_least16_t rem = ENC_RANGE % range ? 1 : 0;
+  const int_least16_t d_normal =
+      (value - min) * ENC_RANGE / range + ENC_MIN + rem;
 
   if (d_normal <= 255) {
     pixel->r = 255;
@@ -553,13 +555,13 @@ static inline void value_to_color(int_least16_t value, int_least16_t min,
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 
 static inline void color_to_value(Pixel pixel, int_least16_t min,
-                                  int_least16_t max, int_least16_t *value) {
-  int_least16_t r = pixel.r;
-  int_least16_t g = pixel.g;
-  int_least16_t b = pixel.b;
-  int_least16_t rg = r < g ? g - r : r - g;
-  int_least16_t rb = r < b ? b - r : r - b;
-  int_least16_t gb = g < b ? b - g : g - b;
+                                  int_least16_t range, int_least16_t *value) {
+  const int_least16_t r = pixel.r;
+  const int_least16_t g = pixel.g;
+  const int_least16_t b = pixel.b;
+  const int_least16_t rg = r < g ? g - r : r - g;
+  const int_least16_t rb = r < b ? b - r : r - b;
+  const int_least16_t gb = g < b ? b - g : g - b;
   int_least32_t d_normal = 0;
   if (!(r < g || r < b || gb >= 128)) {
     if (g >= b) {
@@ -567,14 +569,14 @@ static inline void color_to_value(Pixel pixel, int_least16_t min,
     } else {
       d_normal = 1529 - (int_least16_t)gb;
     }
-  } else if (!(g < r || g < b || rg >= 128)) {
+  } else if (!(g < r || g < b || rb >= 128)) {
     d_normal = 510 + b - r;
   } else if (!(b < r || b < g || rg >= 128)) {
     d_normal = 1020 + r - g;
   } else if (!(b > r || b > g || rg >= 128)) {
     d_normal = 255 + g - r;
   } else if (!(r > g || r > b || gb >= 128)) {
-    d_normal = 765 + b - r;
+    d_normal = 765 + b - g;
   } else if (!(g > r || g > b || rb >= 128)) {
     d_normal = 1275 + r - b;
   } else {
@@ -583,13 +585,13 @@ static inline void color_to_value(Pixel pixel, int_least16_t min,
 
   assert(0 <= d_normal && d_normal <= 1529);
   d_normal = MAX(MIN(d_normal, ENC_MAX), ENC_MIN);
-  d_normal = (d_normal - ENC_MIN) * (max - min) / ENC_RANGE + min;
+  d_normal = ((d_normal - ENC_MIN) * range) / ENC_RANGE + min;
   *value = (int_least16_t)d_normal;
 }
 
-voxelpicEnum voxelpicValueToColor(int_least16_t *values, int_least16_t *min,
-                                  int_least16_t *max, Pixel *pixels,
-                                  size_t count) {
+voxelpicEnum voxelpicValueToColor(const int_least16_t *values,
+                                  int_least16_t *min, int_least16_t *max,
+                                  Pixel *pixels, size_t count) {
   if (values == NULL) {
     return VPIC_BAD_POINTER;
   }
@@ -598,7 +600,7 @@ voxelpicEnum voxelpicValueToColor(int_least16_t *values, int_least16_t *min,
     return VPIC_BAD_POINTER;
   }
 
-  int_least16_t *value_ptr = values;
+  const int_least16_t *value_ptr = values;
   if (*min == *max) {
     // compute min and max
     for (size_t i = 0; i < count; ++i, ++value_ptr) {
@@ -606,6 +608,7 @@ voxelpicEnum voxelpicValueToColor(int_least16_t *values, int_least16_t *min,
       *max = MAX(*max, *value_ptr);
     }
 
+    *max += 1;
     value_ptr = values;
   }
 
@@ -613,17 +616,19 @@ voxelpicEnum voxelpicValueToColor(int_least16_t *values, int_least16_t *min,
     return VPIC_OUT_OF_RANGE;
   }
 
+  const int_least16_t range = *max - *min;
+
   Pixel *pixel_ptr = pixels;
   for (size_t i = 0; i < count; ++i, ++value_ptr, ++pixel_ptr) {
-    value_to_color(*value_ptr, *min, *max, pixel_ptr);
+    value_to_color(*value_ptr, *min, range, pixel_ptr);
   }
 
   return VPIC_OK;
 }
 
-voxelpicEnum voxelpicColorToValue(voxelpicPixel *pixels, int_least16_t min,
-                                  int_least16_t max, int_least16_t *values,
-                                  size_t count) {
+voxelpicEnum voxelpicColorToValue(const voxelpicPixel *pixels,
+                                  int_least16_t min, int_least16_t max,
+                                  int_least16_t *values, size_t count) {
   if (values == NULL) {
     return VPIC_BAD_POINTER;
   }
@@ -633,9 +638,10 @@ voxelpicEnum voxelpicColorToValue(voxelpicPixel *pixels, int_least16_t min,
   }
 
   int_least16_t *value_ptr = values;
-  Pixel *pixel_ptr = pixels;
+  const Pixel *pixel_ptr = pixels;
+  const int_least16_t range = max - min;
   for (size_t i = 0; i < count; ++i, ++value_ptr, ++pixel_ptr) {
-    color_to_value(*pixel_ptr, min, max, value_ptr);
+    color_to_value(*pixel_ptr, min, range, value_ptr);
   }
 
   return VPIC_OK;

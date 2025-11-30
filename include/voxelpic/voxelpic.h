@@ -70,12 +70,14 @@ voxelpicEnum voxelpicOcTreeLevelToCloud(const voxelpicOcTree *octree,
 
 const char *voxelpicError(voxelpicEnum errorCode);
 
-voxelpicEnum voxelpicValueToColor(int_least16_t *value, int_least16_t *min,
-                                  int_least16_t *max, voxelpicPixel *pixels,
-                                  size_t count);
+#define VPIC_MAX_ENCODE_VALUE 1273
 
-voxelpicEnum voxelpicColorToValue(voxelpicPixel *pixels, int_least16_t min,
-                                  int_least16_t max, int_least16_t *value,
-                                  size_t count);
+voxelpicEnum voxelpicValueToColor(const int_least16_t *values,
+                                  int_least16_t *min, int_least16_t *max,
+                                  voxelpicPixel *pixels, size_t count);
+
+voxelpicEnum voxelpicColorToValue(const voxelpicPixel *pixels,
+                                  int_least16_t min, int_least16_t max,
+                                  int_least16_t *values, size_t count);
 
 #endif
