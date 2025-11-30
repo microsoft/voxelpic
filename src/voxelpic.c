@@ -1,4 +1,5 @@
 #include "voxelpic.h"
+#include <assert.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -51,7 +52,7 @@ const size_t ALIGNMENT = 16; // SSE requires 16-byte alignment
 #define aligned_free(ptr) free(ptr)
 #endif
 
-void *alloc_simd_vector(size_t requested_size) {
+static void *alloc_simd_vector(size_t requested_size) {
   size_t size = requested_size;
   if (size % ALIGNMENT != 0) {
     size += ALIGNMENT - size % ALIGNMENT;
@@ -134,44 +135,45 @@ typedef struct cloud_stats_s {
   Vec std;
 } CloudStats;
 
-void vec4_add(const Vec *lhs, const Vec *rhs, Vec *out) {
+static inline void vec4_add(const Vec *lhs, const Vec *rhs, Vec *out) {
   for (size_t i = 0; i < 4; ++i) {
     out->values[i] = lhs->values[i] + rhs->values[i];
   }
 }
 
-void vec4_muladd(const Vec *lhs, float rhs0, const Vec *rhs1, Vec *out) {
+static inline void vec4_muladd(const Vec *lhs, float rhs0, const Vec *rhs1,
+                               Vec *out) {
   for (size_t i = 0; i < 4; ++i) {
     out->values[i] = lhs->values[i] + rhs0 * rhs1->values[i];
   }
 }
 
-void vec4_vecmuladd(const Vec *lhs, const Vec *rhs0, const Vec *rhs1,
-                    Vec *out) {
+static inline void vec4_vecmuladd(const Vec *lhs, const Vec *rhs0,
+                                  const Vec *rhs1, Vec *out) {
   for (size_t i = 0; i < 4; ++i) {
     out->values[i] = lhs->values[i] + rhs0->values[i] * rhs1->values[i];
   }
 }
 
-void vec4_sub(const Vec *lhs, Vec *rhs, Vec *out) {
+static inline void vec4_sub(const Vec *lhs, Vec *rhs, Vec *out) {
   for (size_t i = 0; i < 4; ++i) {
     out->values[i] = lhs->values[i] - rhs->values[i];
   }
 }
 
-void vec4_mul(const Vec *lhs, float rhs, Vec *out) {
+static inline void vec4_mul(const Vec *lhs, float rhs, Vec *out) {
   for (size_t i = 0; i < 4; ++i) {
     out->values[i] = lhs->values[i] * rhs;
   }
 }
 
-void vec4_vecmul(const Vec *lhs, const Vec *rhs, Vec *out) {
+static inline void vec4_vecmul(const Vec *lhs, const Vec *rhs, Vec *out) {
   for (size_t i = 0; i < 4; ++i) {
     out->values[i] = lhs->values[i] * rhs->values[i];
   }
 }
 
-void vec4_inv(const Vec *v, Vec *out) {
+static inline void vec4_inv(const Vec *v, Vec *out) {
   const float EPS = 1e-10f;
   for (size_t i = 0; i < 4; ++i) {
     out->values[i] = 1.0 / (v->values[i] + EPS);
@@ -206,7 +208,7 @@ static CloudStats compute_stats(const Vec *vector, size_t size) {
   return stats;
 }
 
-int compare_voxels(const void *lhs_opaque, const void *rhs_opaque) {
+static int compare_voxels(const void *lhs_opaque, const void *rhs_opaque) {
   Voxel *lhs = (Voxel *)lhs_opaque;
   Voxel *rhs = (Voxel *)rhs_opaque;
   if (lhs->index < rhs->index) {
@@ -502,4 +504,145 @@ const char *voxelpicError(voxelpicEnum errorCode) {
   }
 
   return "Invalid error code";
+}
+
+typedef voxelpicPixel Pixel;
+
+// https://dev.intelrealsense.com/docs/depth-image-compression-by-colorization-for-intel-realsense-depth-cameras
+// however the equations in ^ are wrong. The equations below are correct
+
+// we artificially limit the range to avoid errors at the wraparound
+const int_least16_t ENC_RANGE = 1274;
+const int_least16_t ENC_MIN = 128;
+const int_least16_t ENC_MAX = 1402;
+
+static inline void value_to_color(int_least16_t value, int_least16_t min,
+                                  int_least16_t range, Pixel *pixel) {
+  assert(value >= min && value < min + range);
+  const int_least16_t rem = ENC_RANGE % range ? 1 : 0;
+  const int_least16_t d_normal =
+      (value - min) * ENC_RANGE / range + ENC_MIN + rem;
+
+  if (d_normal <= 255) {
+    pixel->r = 255;
+    pixel->g = d_normal;
+    pixel->b = 0;
+  } else if (d_normal <= 510) {
+    pixel->r = 510 - d_normal;
+    pixel->g = 255;
+    pixel->b = 0;
+  } else if (d_normal <= 765) {
+    pixel->r = 0;
+    pixel->g = 255;
+    pixel->b = d_normal - 510;
+  } else if (d_normal <= 1020) {
+    pixel->r = 0;
+    pixel->g = 1020 - d_normal;
+    pixel->b = 255;
+  } else if (d_normal <= 1275) {
+    pixel->r = d_normal - 1020;
+    pixel->g = 0;
+    pixel->b = 255;
+  } else {
+    pixel->r = 255;
+    pixel->g = 0;
+    pixel->b = 1530 - d_normal;
+  }
+}
+
+#define ABS(x) ((x) < 0 ? -(x) : (x))
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+
+static inline void color_to_value(Pixel pixel, int_least16_t min,
+                                  int_least16_t range, int_least16_t *value) {
+  const int_least16_t r = pixel.r;
+  const int_least16_t g = pixel.g;
+  const int_least16_t b = pixel.b;
+  const int_least16_t rg = r < g ? g - r : r - g;
+  const int_least16_t rb = r < b ? b - r : r - b;
+  const int_least16_t gb = g < b ? b - g : g - b;
+  int_least32_t d_normal = 0;
+  if (!(r < g || r < b || gb >= 128)) {
+    if (g >= b) {
+      d_normal = (int_least16_t)gb;
+    } else {
+      d_normal = 1529 - (int_least16_t)gb;
+    }
+  } else if (!(g < r || g < b || rb >= 128)) {
+    d_normal = 510 + b - r;
+  } else if (!(b < r || b < g || rg >= 128)) {
+    d_normal = 1020 + r - g;
+  } else if (!(b > r || b > g || rg >= 128)) {
+    d_normal = 255 + g - r;
+  } else if (!(r > g || r > b || gb >= 128)) {
+    d_normal = 765 + b - g;
+  } else if (!(g > r || g > b || rb >= 128)) {
+    d_normal = 1275 + r - b;
+  } else {
+    d_normal = 0;
+  }
+
+  assert(0 <= d_normal && d_normal <= 1529);
+  d_normal = MAX(MIN(d_normal, ENC_MAX), ENC_MIN);
+  d_normal = ((d_normal - ENC_MIN) * range) / ENC_RANGE + min;
+  *value = (int_least16_t)d_normal;
+}
+
+voxelpicEnum voxelpicValueToColor(const int_least16_t *values,
+                                  int_least16_t *min, int_least16_t *max,
+                                  Pixel *pixels, size_t count) {
+  if (values == NULL) {
+    return VPIC_BAD_POINTER;
+  }
+
+  if (pixels == NULL) {
+    return VPIC_BAD_POINTER;
+  }
+
+  const int_least16_t *value_ptr = values;
+  if (*min == *max) {
+    // compute min and max
+    for (size_t i = 0; i < count; ++i, ++value_ptr) {
+      *min = MIN(*min, *value_ptr);
+      *max = MAX(*max, *value_ptr);
+    }
+
+    *max += 1;
+    value_ptr = values;
+  }
+
+  if (*max - *min > ENC_RANGE) {
+    return VPIC_OUT_OF_RANGE;
+  }
+
+  const int_least16_t range = *max - *min;
+
+  Pixel *pixel_ptr = pixels;
+  for (size_t i = 0; i < count; ++i, ++value_ptr, ++pixel_ptr) {
+    value_to_color(*value_ptr, *min, range, pixel_ptr);
+  }
+
+  return VPIC_OK;
+}
+
+voxelpicEnum voxelpicColorToValue(const voxelpicPixel *pixels,
+                                  int_least16_t min, int_least16_t max,
+                                  int_least16_t *values, size_t count) {
+  if (values == NULL) {
+    return VPIC_BAD_POINTER;
+  }
+
+  if (pixels == NULL) {
+    return VPIC_BAD_POINTER;
+  }
+
+  int_least16_t *value_ptr = values;
+  const Pixel *pixel_ptr = pixels;
+  const int_least16_t range = max - min;
+  for (size_t i = 0; i < count; ++i, ++value_ptr, ++pixel_ptr) {
+    color_to_value(*pixel_ptr, min, range, value_ptr);
+  }
+
+  return VPIC_OK;
 }
