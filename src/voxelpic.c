@@ -11,8 +11,8 @@ const Vec VEC_ZERO = {0.0f, 0.0f, 0.0f, 0.0f};
 
 typedef struct voxel_s {
   union {
-    int_least16_t pos[4];
-    int_least64_t index;
+    uint_least16_t pos[4];
+    uint_least64_t index;
   };
 
   Vec position;
@@ -253,6 +253,7 @@ voxelpicEnum build_level(Level *level, Voxel *voxels, size_t size) {
   size_t count = 1;
   last = src_ptr->index;
   Vec delta = VEC_ZERO;
+  ++src_ptr;
   for (size_t i = 1; i < size; ++i, ++src_ptr) {
     if (src_ptr->index != last) {
       ++dst_ptr;
@@ -270,6 +271,8 @@ voxelpicEnum build_level(Level *level, Voxel *voxels, size_t size) {
     vec4_sub(&src_ptr->color, &dst_ptr->color, &delta);
     vec4_muladd(&dst_ptr->color, 1.0 / count, &delta, &dst_ptr->color);
   }
+
+  src_ptr--;
 
   return VPIC_OK;
 }
@@ -295,8 +298,7 @@ voxelpicOcTree *voxelpicOcTreeNew(size_t min_level, size_t max_level) {
 }
 
 voxelpicEnum voxelpicOcTreeBuild(voxelpicOcTree *octree_opaque,
-                                 const voxelpicPointCloud *point_cloud,
-                                 bool normalize_cloud) {
+                                 const voxelpicPointCloud *point_cloud) {
   OcTree *octree = (OcTree *)octree_opaque;
   size_t cloud_size = point_cloud->size;
   size_t cloud_bytes = sizeof(Vec) * cloud_size;
@@ -308,24 +310,7 @@ voxelpicEnum voxelpicOcTreeBuild(voxelpicOcTree *octree_opaque,
     goto end;
   }
 
-  if (normalize_cloud) {
-    CloudStats stats = compute_stats(point_cloud->positions, cloud_size);
-    Vec scale;
-    vec4_mul(&stats.std, 3, &octree->bounds.max);
-    vec4_inv(&octree->bounds.max, &scale);
-    vec4_add(&octree->bounds.max, &stats.mean, &octree->bounds.max);
-    vec4_mul(&stats.std, -3, &octree->bounds.min);
-    vec4_add(&octree->bounds.min, &stats.mean, &octree->bounds.min);
-
-    Vec *src_ptr = point_cloud->positions;
-    Vec *dst_ptr = positions;
-    for (size_t i = 0; i < cloud_size; ++i, ++src_ptr, ++dst_ptr) {
-      vec4_sub(src_ptr, &stats.mean, dst_ptr);
-      vec4_vecmul(dst_ptr, &scale, dst_ptr);
-    }
-  } else {
-    memcpy(positions, point_cloud->positions, cloud_bytes);
-  }
+  memcpy(positions, point_cloud->positions, cloud_bytes);
 
   Voxel *voxels = malloc(sizeof(Voxel) * cloud_size);
   if (voxels == NULL) {
@@ -408,36 +393,32 @@ size_t voxelpicOcTreeMaxLevel(const voxelpicOcTree *octree_opaque) {
   return octree->min_level + octree->num_levels;
 }
 
-voxelpicEnum voxelpicOcTreeLevelSize(const voxelpicOcTree *octree_opaque,
-                                     size_t level, size_t *num_voxels) {
+voxelpicEnum voxelpicOcTreeLevel(const voxelpicOcTree *octree_opaque,
+                                 size_t index, voxelpicLevel **level) {
   OcTree *octree = (OcTree *)octree_opaque;
-  if (level < octree->min_level) {
+  if (index < octree->min_level) {
     return VPIC_INVALID_LEVEL;
   }
 
-  size_t index = octree->min_level;
+  index -= octree->min_level;
   if (index >= octree->num_levels) {
     return VPIC_INVALID_LEVEL;
   }
 
-  *num_voxels = octree->levels[index].num_voxels;
+  *level = octree->levels + index;
   return VPIC_OK;
 }
 
-voxelpicEnum voxelpicOcTreeLevelToCloud(const voxelpicOcTree *octree_opaque,
-                                        size_t level_index,
-                                        voxelpicPointCloud *cloud) {
-  const OcTree *octree = (OcTree *)octree_opaque;
-  if (level_index < octree->min_level) {
-    return VPIC_INVALID_LEVEL;
-  }
+voxelpicEnum voxelpicOcTreeLevelSize(const voxelpicLevel *level_opaque,
+                                     size_t *num_voxels) {
+  const Level *level = (const Level *)level_opaque;
+  *num_voxels = level->num_voxels;
+  return VPIC_OK;
+}
 
-  size_t index = level_index - octree->min_level;
-  if (index >= octree->num_levels) {
-    return VPIC_INVALID_LEVEL;
-  }
-
-  const Level *level = octree->levels + index;
+voxelpicEnum voxelpicLevelToCloud(const voxelpicLevel *level_opaque,
+                                  voxelpicPointCloud *cloud) {
+  const Level *level = (const Level *)level_opaque;
 
   if (cloud == NULL) {
     return VPIC_BAD_POINTER;
@@ -512,41 +493,41 @@ typedef voxelpicPixel Pixel;
 // however the equations in ^ are wrong. The equations below are correct
 
 // we artificially limit the range to avoid errors at the wraparound
-const int_least16_t ENC_RANGE = 1274;
-const int_least16_t ENC_MIN = 128;
-const int_least16_t ENC_MAX = 1402;
+const int_least32_t ENC_RANGE = 1274;
+const int_least32_t ENC_MIN = 128;
+const int_least32_t ENC_MAX = 1402;
 
-static inline void value_to_color(int_least16_t value, int_least16_t min,
-                                  int_least16_t range, Pixel *pixel) {
+static inline void value_to_color(int_least32_t value, int_least32_t min,
+                                  int_least32_t range, Pixel *pixel) {
   assert(value >= min && value < min + range);
-  const int_least16_t rem = ENC_RANGE % range ? 1 : 0;
-  const int_least16_t d_normal =
+  const int_least32_t rem = ENC_RANGE % range ? 1 : 0;
+  const int_least32_t d_normal =
       (value - min) * ENC_RANGE / range + ENC_MIN + rem;
 
   if (d_normal <= 255) {
     pixel->r = 255;
-    pixel->g = d_normal;
+    pixel->g = (uint_least8_t)d_normal;
     pixel->b = 0;
   } else if (d_normal <= 510) {
-    pixel->r = 510 - d_normal;
+    pixel->r = (uint_least8_t)(510 - d_normal);
     pixel->g = 255;
     pixel->b = 0;
   } else if (d_normal <= 765) {
     pixel->r = 0;
     pixel->g = 255;
-    pixel->b = d_normal - 510;
+    pixel->b = (uint_least8_t)(d_normal - 510);
   } else if (d_normal <= 1020) {
     pixel->r = 0;
-    pixel->g = 1020 - d_normal;
+    pixel->g = (uint_least8_t)(1020 - d_normal);
     pixel->b = 255;
   } else if (d_normal <= 1275) {
-    pixel->r = d_normal - 1020;
+    pixel->r = (uint_least8_t)(d_normal - 1020);
     pixel->g = 0;
     pixel->b = 255;
   } else {
     pixel->r = 255;
     pixel->g = 0;
-    pixel->b = 1530 - d_normal;
+    pixel->b = (uint_least8_t)(1530 - d_normal);
   }
 }
 
@@ -554,20 +535,20 @@ static inline void value_to_color(int_least16_t value, int_least16_t min,
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 
-static inline void color_to_value(Pixel pixel, int_least16_t min,
-                                  int_least16_t range, int_least16_t *value) {
-  const int_least16_t r = pixel.r;
-  const int_least16_t g = pixel.g;
-  const int_least16_t b = pixel.b;
-  const int_least16_t rg = r < g ? g - r : r - g;
-  const int_least16_t rb = r < b ? b - r : r - b;
-  const int_least16_t gb = g < b ? b - g : g - b;
+static inline void color_to_value(Pixel pixel, int_least32_t min,
+                                  int_least32_t range, voxelpicInt *value) {
+  const int_least32_t r = pixel.r;
+  const int_least32_t g = pixel.g;
+  const int_least32_t b = pixel.b;
+  const int_least32_t rg = r < g ? g - r : r - g;
+  const int_least32_t rb = r < b ? b - r : r - b;
+  const int_least32_t gb = g < b ? b - g : g - b;
   int_least32_t d_normal = 0;
   if (!(r < g || r < b || gb >= 128)) {
     if (g >= b) {
-      d_normal = (int_least16_t)gb;
+      d_normal = gb;
     } else {
-      d_normal = 1529 - (int_least16_t)gb;
+      d_normal = 1529 - gb;
     }
   } else if (!(g < r || g < b || rb >= 128)) {
     d_normal = 510 + b - r;
@@ -586,12 +567,12 @@ static inline void color_to_value(Pixel pixel, int_least16_t min,
   assert(0 <= d_normal && d_normal <= 1529);
   d_normal = MAX(MIN(d_normal, ENC_MAX), ENC_MIN);
   d_normal = ((d_normal - ENC_MIN) * range) / ENC_RANGE + min;
-  *value = (int_least16_t)d_normal;
+  *value = (voxelpicInt)d_normal;
 }
 
-voxelpicEnum voxelpicValueToColor(const int_least16_t *values,
-                                  int_least16_t *min, int_least16_t *max,
-                                  Pixel *pixels, size_t count) {
+voxelpicEnum voxelpicValueToColor(const voxelpicInt *values, voxelpicInt *min,
+                                  voxelpicInt *max, Pixel *pixels,
+                                  size_t count) {
   if (values == NULL) {
     return VPIC_BAD_POINTER;
   }
@@ -600,7 +581,7 @@ voxelpicEnum voxelpicValueToColor(const int_least16_t *values,
     return VPIC_BAD_POINTER;
   }
 
-  const int_least16_t *value_ptr = values;
+  const voxelpicInt *value_ptr = values;
   if (*min == *max) {
     // compute min and max
     for (size_t i = 0; i < count; ++i, ++value_ptr) {
@@ -616,7 +597,7 @@ voxelpicEnum voxelpicValueToColor(const int_least16_t *values,
     return VPIC_OUT_OF_RANGE;
   }
 
-  const int_least16_t range = *max - *min;
+  const voxelpicInt range = *max - *min;
 
   Pixel *pixel_ptr = pixels;
   for (size_t i = 0; i < count; ++i, ++value_ptr, ++pixel_ptr) {
@@ -626,9 +607,9 @@ voxelpicEnum voxelpicValueToColor(const int_least16_t *values,
   return VPIC_OK;
 }
 
-voxelpicEnum voxelpicColorToValue(const voxelpicPixel *pixels,
-                                  int_least16_t min, int_least16_t max,
-                                  int_least16_t *values, size_t count) {
+voxelpicEnum voxelpicColorToValue(const voxelpicPixel *pixels, voxelpicInt min,
+                                  voxelpicInt max, voxelpicInt *values,
+                                  size_t count) {
   if (values == NULL) {
     return VPIC_BAD_POINTER;
   }
@@ -637,11 +618,237 @@ voxelpicEnum voxelpicColorToValue(const voxelpicPixel *pixels,
     return VPIC_BAD_POINTER;
   }
 
-  int_least16_t *value_ptr = values;
+  voxelpicInt *value_ptr = values;
   const Pixel *pixel_ptr = pixels;
-  const int_least16_t range = max - min;
+  const voxelpicInt range = max - min;
   for (size_t i = 0; i < count; ++i, ++value_ptr, ++pixel_ptr) {
     color_to_value(*pixel_ptr, min, range, value_ptr);
+  }
+
+  return VPIC_OK;
+}
+
+const size_t PIXELS_PER_BLOCK = 1;
+const size_t BB_RESOLUTION = 128;
+
+voxelpicEnum voxelpicLevelImageSize(size_t level, size_t *width,
+                                    size_t *height) {
+  if (level < 6) {
+    return VPIC_INVALID_LEVEL;
+  }
+
+  size_t scale = 1 << (level - 6);
+  *height = ((135 * PIXELS_PER_BLOCK) * scale);
+  *width = (16 * *height) / 9;
+  return VPIC_OK;
+}
+
+voxelpicImage *voxelpicImageNew(size_t width, size_t height) {
+  voxelpicImage *image = malloc(sizeof(voxelpicImage));
+  if (image == NULL) {
+    return NULL;
+  }
+
+  image->width = width;
+  image->height = height;
+  image->pixels = malloc(width * height * sizeof(Pixel));
+  if (image->pixels == NULL) {
+    free(image);
+    return NULL;
+  }
+
+  return image;
+}
+
+void voxelpicImageFree(voxelpicImage *image) {
+  free(image->pixels);
+  free(image);
+}
+
+static inline void fit_down(uint_least16_t *value, const uint_least16_t res) {
+  const uint_least16_t rem = *value % res;
+  if (rem == 0) {
+    return;
+  }
+
+  *value = *value - rem;
+}
+
+static inline void fit_up(uint_least16_t *value, const uint_least16_t res) {
+  const uint_least16_t rem = *value % res;
+  if (rem == 0) {
+    return;
+  }
+
+  *value = *value + res - rem;
+}
+
+static inline void center(int_least16_t min, int_least16_t max,
+                          int_least16_t size, int_least16_t max_size,
+                          int_least16_t *cmin, int_least16_t *cmax) {
+  *cmin = (max - min - size) / 2 + min;
+  *cmin = MIN(MAX(*cmin, 0), max_size - size);
+  *cmax = *cmin + size;
+}
+
+voxelpicEnum voxelpicLevelEncode(const voxelpicLevel *level_opaque,
+                                 voxelpicImage *image) {
+  const uint_least32_t EMPTY = 0xFFFFFFFF;
+  const Level *level = (const Level *)level_opaque;
+  const size_t side = 1 << level->level;
+  const size_t wide = (image->width / PIXELS_PER_BLOCK) / 4;
+  const Voxel *voxel_ptr = level->voxels;
+
+  uint_least16_t i_min, k_min, i_max, k_max;
+  i_min = k_min = side;
+  i_max = k_max = 0;
+  for (size_t v = 0; v < level->num_voxels; ++v, ++voxel_ptr) {
+    const uint_least16_t i = voxel_ptr->pos[0];
+    const uint_least16_t k = voxel_ptr->pos[2];
+    i_min = MIN(i_min, i);
+    i_max = MAX(i_max, i + 1);
+    k_min = MIN(k_min, k);
+    k_max = MAX(k_max, k + 1);
+  }
+
+  const size_t res = side / BB_RESOLUTION;
+  fit_down(&i_min, res);
+  fit_up(&i_max, res);
+  fit_down(&k_min, res);
+  fit_up(&k_max, res);
+
+  int_least16_t x_left, x_right, z_left, z_right;
+  center(i_min, i_max, wide, side, &z_left, &z_right);
+  center(k_min, k_max, wide, side, &x_left, &x_right);
+
+  const size_t scan = image->width;
+  const size_t cell_scan_right = 2 * wide;
+
+  Pixel *depth_ptr = image->pixels;
+  Pixel *color_ptr = image->pixels + scan * side;
+  for (size_t r = 0; r < side; ++r) {
+    for (size_t c = 0; c < scan; ++c, ++depth_ptr, ++color_ptr) {
+      depth_ptr->value = EMPTY;
+      color_ptr->value = 0;
+    }
+  }
+
+  voxel_ptr = level->voxels;
+  for (size_t v = 0; v < level->num_voxels; ++v, ++voxel_ptr) {
+    const uint_least32_t i = voxel_ptr->pos[0];
+    const uint_least32_t j = voxel_ptr->pos[1];
+    const uint_least32_t k = voxel_ptr->pos[2];
+    const uint_least8_t red = (uint_least8_t)(255 * voxel_ptr->color.r);
+    const uint_least8_t green = (uint_least8_t)(255 * voxel_ptr->color.g);
+    const uint_least8_t blue = (uint_least8_t)(255 * voxel_ptr->color.b);
+    const Pixel color = {red, green, blue, 255};
+
+    assert(i >= i_min && i < i_max);
+    assert(j >= 0 && j < side);
+    assert(k >= k_min && k < k_max);
+
+    const size_t z_col = i - z_left;
+    const size_t row = j;
+    const size_t x_col = k - x_left;
+
+    assert(z_col >= 0 && z_col < wide);
+    assert(x_col >= 0 && x_col < wide);
+
+    Pixel *depth_ptr = image->pixels + row * scan;
+    Pixel *color_ptr = image->pixels + (row + side) * scan;
+    Pixel *x_depth_0 = depth_ptr + x_col;
+    Pixel *x_color_0 = color_ptr + x_col;
+
+    if (x_depth_0->value == EMPTY || i < x_depth_0->value) {
+      x_depth_0->value = i;
+      *x_color_0 = color;
+    } else {
+      assert(x_depth_0->value >= i_min && x_depth_0->value < i_max);
+    }
+
+    Pixel *x_depth_1 = x_depth_0 + cell_scan_right;
+    Pixel *x_color_1 = x_color_0 + cell_scan_right;
+
+    if (x_depth_1->value == EMPTY || i > x_depth_1->value) {
+      x_depth_1->value = i;
+      *x_color_1 = color;
+    } else {
+      assert(x_depth_1->value >= i_min && x_depth_1->value < i_max);
+    }
+
+    Pixel *z_depth_0 = depth_ptr + wide + z_col;
+    Pixel *z_color_0 = color_ptr + wide + z_col;
+
+    if (z_depth_0->value == EMPTY || k < z_depth_0->value) {
+      z_depth_0->value = k;
+      *z_color_0 = color;
+    } else {
+      assert(z_depth_0->value >= k_min && z_depth_0->value < k_max);
+    }
+
+    Pixel *z_depth_1 = z_depth_0 + cell_scan_right;
+    Pixel *z_color_1 = z_color_0 + cell_scan_right;
+
+    if (z_depth_1->value == EMPTY || k > z_depth_1->value) {
+      z_depth_1->value = k;
+      *z_color_1 = color;
+    } else {
+      assert(z_depth_1->value >= k_min && z_depth_1->value < k_max);
+    }
+  }
+
+  Pixel *row_ptr = image->pixels;
+  for (size_t r = 0; r < side; ++r, row_ptr += scan) {
+    Pixel *x0_ptr = row_ptr;
+    Pixel *z0_ptr = x0_ptr + wide;
+    Pixel *x1_ptr = z0_ptr + wide;
+    Pixel *z1_ptr = x1_ptr + wide;
+    for (size_t c = 0; c < wide; ++c, ++x0_ptr, ++x1_ptr, ++z0_ptr, ++z1_ptr) {
+      if (x0_ptr->value == EMPTY) {
+        x0_ptr->value = 0;
+      } else {
+        value_to_color(x0_ptr->value, i_min, i_max, x0_ptr);
+      }
+
+      if (x1_ptr->value == EMPTY) {
+        x1_ptr->value = 0;
+      } else {
+        value_to_color(x1_ptr->value, i_min, i_max, x1_ptr);
+      }
+
+      if (z0_ptr->value == EMPTY) {
+        z0_ptr->value = 0;
+      } else {
+        value_to_color(z0_ptr->value, k_min, k_max, z0_ptr);
+      }
+
+      if (z1_ptr->value == EMPTY) {
+        z1_ptr->value = 0;
+      } else {
+        value_to_color(z1_ptr->value, k_min, k_max, z1_ptr);
+      }
+    }
+  }
+
+  Pixel bb_color[4];
+  value_to_color(i_min / res, 0, BB_RESOLUTION, bb_color);
+  value_to_color(k_min / res, 0, BB_RESOLUTION, bb_color + 1);
+  value_to_color(i_max / res, 0, BB_RESOLUTION, bb_color + 2);
+  value_to_color(k_max / res, 0, BB_RESOLUTION, bb_color + 3);
+
+  const size_t info_start = side * PIXELS_PER_BLOCK * 2;
+  row_ptr = image->pixels + info_start * scan;
+  for (size_t r = info_start; r < image->height; ++r, row_ptr += scan) {
+    Pixel *x0_ptr = row_ptr;
+    Pixel *z0_ptr = x0_ptr + wide;
+    Pixel *x1_ptr = z0_ptr + wide;
+    Pixel *z1_ptr = x1_ptr + wide;
+    for (size_t c = 0; c < wide; ++c, ++x0_ptr, ++z0_ptr, ++x1_ptr, ++z1_ptr) {
+      *x0_ptr = bb_color[0];
+      *z0_ptr = bb_color[1];
+      *x1_ptr = bb_color[2];
+      *z1_ptr = bb_color[3];
+    }
   }
 
   return VPIC_OK;

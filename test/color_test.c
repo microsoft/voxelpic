@@ -2,12 +2,12 @@
 
 #include "voxelpic/voxelpic.h"
 
-int range_explicit(int_least16_t min, int_least16_t max) {
-  int_least16_t input_values[2048];
+int range_explicit(voxelpicInt min, voxelpicInt max) {
+  voxelpicInt input_values[2048];
   voxelpicPixel pixels[2048];
-  int_least16_t output_values[2048];
+  voxelpicInt output_values[2048];
 
-  int_least16_t value = min;
+  voxelpicInt value = min;
   size_t num_values = (size_t)(max - min);
   for (size_t i = 0; i < num_values; ++i, ++value) {
     input_values[i] = value;
@@ -37,19 +37,19 @@ int range_explicit(int_least16_t min, int_least16_t max) {
   return 0;
 }
 
-int range_implicit(int_least16_t min, int_least16_t max) {
-  int_least16_t input_values[2048];
+int range_implicit(voxelpicInt min, voxelpicInt max) {
+  voxelpicInt input_values[2048];
   voxelpicPixel pixels[2048];
-  int_least16_t output_values[2048];
+  voxelpicInt output_values[2048];
 
   size_t num_values = (size_t)(max - min);
-  int_least16_t value = min;
+  voxelpicInt value = min;
   for (size_t i = 0; i < num_values; ++i, ++value) {
     input_values[i] = value;
   }
 
-  int_least16_t test_min = 0;
-  int_least16_t test_max = 0;
+  voxelpicInt test_min = 0;
+  voxelpicInt test_max = 0;
   voxelpicEnum ret = voxelpicValueToColor(input_values, &test_min, &test_max,
                                           pixels, num_values);
   if (ret != VPIC_OK) {
@@ -93,8 +93,8 @@ int main() {
     return 1;
   }
 
-  for (int_least16_t min = 0; min < 64; ++min) {
-    for (int_least16_t max = 192; max < 256; ++max) {
+  for (voxelpicInt min = 0; min < 64; ++min) {
+    for (voxelpicInt max = 192; max < 256; ++max) {
       if (range_explicit(min, max)) {
         printf("Error encoding (explicit range) [%d, %d)\n", min, max);
         return 1;

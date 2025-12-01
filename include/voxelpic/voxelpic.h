@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 typedef union voxelpic_vec4_s {
   float values[4];
@@ -28,7 +29,7 @@ typedef struct voxelpic_pointcloud_s {
   voxelpicVec4 *colors;
 } voxelpicPointCloud;
 
-typedef union pixel_s {
+typedef union voxelpic_pixel_s {
   struct {
     uint_least8_t r;
     uint_least8_t g;
@@ -38,7 +39,14 @@ typedef union pixel_s {
   uint_least32_t value;
 } voxelpicPixel;
 
+typedef struct voxelpic_image_s {
+  size_t width;
+  size_t height;
+  voxelpicPixel *pixels;
+} voxelpicImage;
+
 typedef void voxelpicOcTree;
+typedef void voxelpicLevel;
 typedef uint_least32_t voxelpicEnum;
 
 #define VPIC_OK 0
@@ -57,27 +65,37 @@ void voxelpicPointCloudFree(voxelpicPointCloud *cloud);
 
 voxelpicOcTree *voxelpicOcTreeNew(size_t min_level, size_t max_level);
 voxelpicEnum voxelpicOcTreeBuild(voxelpicOcTree *,
-                                 const voxelpicPointCloud *point_cloud,
-                                 bool normalize_cloud);
+                                 const voxelpicPointCloud *point_cloud);
 void voxelpicOcTreeFree(voxelpicOcTree *octree);
 size_t voxelpicOcTreeMinLevel(const voxelpicOcTree *octree);
 size_t voxelpicOcTreeMaxLevel(const voxelpicOcTree *octree);
-voxelpicEnum voxelpicOcTreeLevelSize(const voxelpicOcTree *octree, size_t level,
-                                     size_t *num_voxels);
-voxelpicEnum voxelpicOcTreeLevelToCloud(const voxelpicOcTree *octree,
-                                        size_t level,
+voxelpicEnum voxelpicOcTreeLevel(const voxelpicOcTree *octree, size_t index, voxelpicLevel **level);
+
+voxelpicEnum voxelpicLevelSize(const voxelpicLevel *level, size_t *num_voxels);
+voxelpicEnum voxelpicLevelToCloud(const voxelpicLevel *level,
                                         voxelpicPointCloud *cloud);
+voxelpicEnum voxelpicLevelEncode(const voxelpicLevel *level,
+                                        voxelpicImage* image);
+voxelpicEnum voxelpicLevelImageSize(size_t level, size_t* width, size_t* height);
+voxelpicEnum voxelpicLevelSave(const voxelpicLevel *level, FILE *fp);
+voxelpicEnum voxelpicLevelLoad(FILE *fp, voxelpicLevel **level);
+
+voxelpicImage* voxelpicImageNew(size_t width, size_t height);
+void voxelpicImageFree(voxelpicImage* image);
 
 const char *voxelpicError(voxelpicEnum errorCode);
 
 #define VPIC_MAX_ENCODE_VALUE 1273
 
-voxelpicEnum voxelpicValueToColor(const int_least16_t *values,
-                                  int_least16_t *min, int_least16_t *max,
+typedef int_least32_t voxelpicInt;
+
+voxelpicEnum voxelpicValueToColor(const voxelpicInt *values,
+                                  voxelpicInt *min, voxelpicInt *max,
                                   voxelpicPixel *pixels, size_t count);
 
 voxelpicEnum voxelpicColorToValue(const voxelpicPixel *pixels,
-                                  int_least16_t min, int_least16_t max,
-                                  int_least16_t *values, size_t count);
+                                  voxelpicInt min, voxelpicInt max,
+                                  voxelpicInt *values, size_t count);
+
 
 #endif

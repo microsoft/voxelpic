@@ -88,10 +88,10 @@ if __name__ == "__main__":
         os.makedirs(args.output_dir)
 
     for level in range(1, args.max_level + 1):
-        path = os.path.join(args.output_dir, f"voxels_{level}.txt")
+        path = os.path.join(args.output_dir, f"voxel_{level}.txt")
         if os.path.exists(path):
             print(path, "exists, skipping")
             continue
 
         generate_point_cloud(path, level, Bounds(Vec(-1, -1, -1),
-                                                    Vec(1, 1, 1)))
+                                                 Vec(1, 1, 1)))

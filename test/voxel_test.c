@@ -90,23 +90,23 @@ int main(int argc, const char *argv[]) {
 
   int ret = 0;
 
-  size_t level;
+  size_t level_index;
   voxelpicPointCloud *input = NULL;
   voxelpicPointCloud *expected = NULL;
-  ret = read_test_file(argv[1], &level, &input, &expected);
+  ret = read_test_file(argv[1], &level_index, &input, &expected);
 
   if (ret) {
     goto error;
   }
 
-  voxelpicOcTree *octree = voxelpicOcTreeNew((1 + level) / 2, level);
+  voxelpicOcTree *octree = voxelpicOcTreeNew((1 + level_index) / 2, level_index);
 
   if (octree == NULL) {
     ret = VPIC_OUT_OF_MEMORY;
     goto error;
   }
 
-  ret = voxelpicOcTreeBuild(octree, input, false);
+  ret = voxelpicOcTreeBuild(octree, input);
 
   if (ret) {
     goto error;
@@ -118,7 +118,14 @@ int main(int argc, const char *argv[]) {
     goto error;
   }
 
-  ret = voxelpicOcTreeLevelToCloud(octree, level, actual);
+  voxelpicLevel *level = NULL;
+  ret = voxelpicOcTreeLevel(octree, level_index, &level);
+
+  if(ret){
+    goto error;
+  }
+
+  ret = voxelpicLevelToCloud(level, actual);
 
   if (ret) {
     goto error;

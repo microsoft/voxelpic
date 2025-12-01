@@ -8,16 +8,24 @@ target_link_libraries(color_test
   PRIVATE
   voxelpic::voxelpic)
 
+add_executable(image_test image_test.c)
+target_link_libraries(image_test
+  PRIVATE
+  voxelpic::voxelpic)
 
-add_test(NAME voxel_test_1 COMMAND voxel_test voxels_1.txt WORKING_DIRECTORY $<TARGET_FILE_DIR:voxel_test>)
-add_test(NAME voxel_test_2 COMMAND voxel_test voxels_2.txt WORKING_DIRECTORY $<TARGET_FILE_DIR:voxel_test>)
-add_test(NAME voxel_test_3 COMMAND voxel_test voxels_3.txt WORKING_DIRECTORY $<TARGET_FILE_DIR:voxel_test>)
-add_test(NAME voxel_test_4 COMMAND voxel_test voxels_4.txt WORKING_DIRECTORY $<TARGET_FILE_DIR:voxel_test>)
-add_test(NAME voxel_test_5 COMMAND voxel_test voxels_5.txt WORKING_DIRECTORY $<TARGET_FILE_DIR:voxel_test>)
+
+add_test(NAME voxel_test_1 COMMAND voxel_test voxel_1.txt WORKING_DIRECTORY $<TARGET_FILE_DIR:voxel_test>)
+add_test(NAME voxel_test_2 COMMAND voxel_test voxel_2.txt WORKING_DIRECTORY $<TARGET_FILE_DIR:voxel_test>)
+add_test(NAME voxel_test_3 COMMAND voxel_test voxel_3.txt WORKING_DIRECTORY $<TARGET_FILE_DIR:voxel_test>)
+add_test(NAME voxel_test_4 COMMAND voxel_test voxel_4.txt WORKING_DIRECTORY $<TARGET_FILE_DIR:voxel_test>)
+add_test(NAME voxel_test_5 COMMAND voxel_test voxel_5.txt WORKING_DIRECTORY $<TARGET_FILE_DIR:voxel_test>)
 add_test(NAME color_test   COMMAND color_test              WORKING_DIRECTORY $<TARGET_FILE_DIR:color_test>)
 
 find_package(Python REQUIRED)
 
 add_custom_command(TARGET voxel_test POST_BUILD
-                  COMMAND echo Generating test files
-                  COMMAND ${Python_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_generator.py $<TARGET_FILE_DIR:voxel_test>)
+                  COMMAND echo Generating voxel test files
+                  COMMAND ${Python_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/voxel_test_gen.py $<TARGET_FILE_DIR:voxel_test>)
+add_custom_command(TARGET image_test POST_BUILD
+                  COMMAND echo Generating image test files
+                  COMMAND ${Python_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/image_test_gen.py $<TARGET_FILE_DIR:image_test>)
