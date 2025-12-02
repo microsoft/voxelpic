@@ -44,13 +44,16 @@ class BoundingBox(NamedTuple("BoundingBox", [("i_min", int), ("k_min", int),
                            i_min + i_range, k_min + k_range, side)
 
 
+class Color(NamedTuple("Color", [("red", int), ("green", int),
+                                 ("blue", int)])):
+    @staticmethod
+    def random():
+        return Color(random.randint(0, 255), random.randint(0, 255),
+                     random.randint(0, 255))
+
+
 Voxel = NamedTuple(
-    "Voxel", [("index", Index), ("center", Vec), ("color", Vec)])
-
-
-def random_color():
-    values = [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1]
-    return Vec(*random.choices(values, k=3))
+    "Voxel", [("index", Index), ("center", Vec), ("color", Color)])
 
 
 def generate_point_cloud(path: str, level: int, max_voxels: int):
@@ -89,7 +92,7 @@ def generate_point_cloud(path: str, level: int, max_voxels: int):
         file.write(f"{len(voxels)}\n")
         for v in voxels:
             p = v.to_vec(side)
-            c = random_color()
+            c = Color.random()
             file.write(f"{p[0]} {p[1]} {p[2]} {c[0]} {c[1]} {c[2]}\n")
 
 

@@ -33,11 +33,11 @@ int read_test_file(const char *path, size_t *level, voxelpicPointCloud **input,
   *input = cloud;
   cloud->size = num_positions;
   voxelpicVec4 *pos_ptr = cloud->positions;
-  voxelpicVec4 *clr_ptr = cloud->colors;
+  voxelpicColor *clr_ptr = cloud->colors;
   for (size_t i = 0; i < num_positions; ++i, ++pos_ptr, ++clr_ptr) {
     pos_ptr->w = 1;
-    clr_ptr->a = 1;
-    ret = fscanf(fp, "%f %f %f %f %f %f\n", &pos_ptr->x, &pos_ptr->y,
+    clr_ptr->a = 255;
+    ret = fscanf(fp, "%f %f %f %hhu %hhu %hhu\n", &pos_ptr->x, &pos_ptr->y,
                  &pos_ptr->z, &clr_ptr->r, &clr_ptr->g, &clr_ptr->b);
     if (ret < 6) {
       voxelpicPointCloudFree(*input);
@@ -66,8 +66,8 @@ int read_test_file(const char *path, size_t *level, voxelpicPointCloud **input,
   clr_ptr = cloud->colors;
   for (size_t i = 0; i < num_positions; ++i, ++pos_ptr, ++clr_ptr) {
     pos_ptr->w = 1;
-    clr_ptr->a = 1;
-    ret = fscanf(fp, "%f %f %f %f %f %f\n", &pos_ptr->x, &pos_ptr->y,
+    clr_ptr->a = 255;
+    ret = fscanf(fp, "%f %f %f %hhu %hhu %hhu\n", &pos_ptr->x, &pos_ptr->y,
                  &pos_ptr->z, &clr_ptr->r, &clr_ptr->g, &clr_ptr->b);
     if (ret < 6) {
       voxelpicPointCloudFree(*input);
@@ -99,7 +99,8 @@ int main(int argc, const char *argv[]) {
     goto error;
   }
 
-  voxelpicOcTree *octree = voxelpicOcTreeNew((1 + level_index) / 2, level_index);
+  voxelpicOcTree *octree =
+      voxelpicOcTreeNew((1 + level_index) / 2, level_index);
 
   if (octree == NULL) {
     ret = VPIC_OUT_OF_MEMORY;
@@ -121,7 +122,7 @@ int main(int argc, const char *argv[]) {
   voxelpicLevel *level = NULL;
   ret = voxelpicOcTreeLevel(octree, level_index, &level);
 
-  if(ret){
+  if (ret) {
     goto error;
   }
 
@@ -138,9 +139,9 @@ int main(int argc, const char *argv[]) {
   }
 
   voxelpicVec4 *apos_ptr = actual->positions;
-  voxelpicVec4 *aclr_ptr = actual->colors;
+  voxelpicColor *aclr_ptr = actual->colors;
   voxelpicVec4 *epos_ptr = expected->positions;
-  voxelpicVec4 *eclr_ptr = expected->colors;
+  voxelpicColor *eclr_ptr = expected->colors;
   for (size_t i = 0; i < actual->size;
        ++i, ++apos_ptr, ++aclr_ptr, ++epos_ptr, ++eclr_ptr) {
     if (voxelpicVec3Compare(apos_ptr, epos_ptr)) {
@@ -150,13 +151,15 @@ int main(int argc, const char *argv[]) {
       goto end;
     }
 
-    if (voxelpicVec3Compare(aclr_ptr, eclr_ptr)) {
-      printf("%zu: (%f, %f, %f) != (%f, %f, %f)\n", i, aclr_ptr->x, aclr_ptr->y,
-             aclr_ptr->z, eclr_ptr->x, eclr_ptr->y, eclr_ptr->z);
+    if (aclr_ptr->value != eclr_ptr->value) {
+      printf("%zu: (%u, %u, %u) != (%u, %u, %u)\n", i, aclr_ptr->r, aclr_ptr->g,
+             aclr_ptr->b, eclr_ptr->r, eclr_ptr->g, eclr_ptr->b);
       ret = 1;
       goto end;
     }
   }
+
+  goto end;
 
 error:
   perror(voxelpicError(ret));

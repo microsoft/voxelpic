@@ -14,22 +14,9 @@ typedef union voxelpic_vec4_s {
     float z;
     float w;
   };
-  struct {
-    float r;
-    float g;
-    float b;
-    float a;
-  };
 } voxelpicVec4;
 
-typedef struct voxelpic_pointcloud_s {
-  size_t size;
-  size_t capacity;
-  voxelpicVec4 *positions;
-  voxelpicVec4 *colors;
-} voxelpicPointCloud;
-
-typedef union voxelpic_pixel_s {
+typedef union voxelpic_color_s {
   struct {
     uint_least8_t r;
     uint_least8_t g;
@@ -37,12 +24,19 @@ typedef union voxelpic_pixel_s {
     uint_least8_t a;
   };
   uint_least32_t value;
-} voxelpicPixel;
+} voxelpicColor;
+
+typedef struct voxelpic_pointcloud_s {
+  size_t size;
+  size_t capacity;
+  voxelpicVec4 *positions;
+  voxelpicColor *colors;
+} voxelpicPointCloud;
 
 typedef struct voxelpic_image_s {
   size_t width;
   size_t height;
-  voxelpicPixel *pixels;
+  voxelpicColor *pixels;
 } voxelpicImage;
 
 typedef void voxelpicOcTree;
@@ -60,7 +54,7 @@ typedef uint_least32_t voxelpicEnum;
 int voxelpicVec4Compare(voxelpicVec4 *lhs, voxelpicVec4 *rhs);
 int voxelpicVec3Compare(voxelpicVec4 *lhs, voxelpicVec4 *rhs);
 
-voxelpicPointCloud *voxelpicPointCloudNew(size_t size);
+voxelpicPointCloud *voxelpicPointCloudNew(size_t capacity);
 void voxelpicPointCloudFree(voxelpicPointCloud *cloud);
 
 voxelpicOcTree *voxelpicOcTreeNew(size_t min_level, size_t max_level);
@@ -69,33 +63,38 @@ voxelpicEnum voxelpicOcTreeBuild(voxelpicOcTree *,
 void voxelpicOcTreeFree(voxelpicOcTree *octree);
 size_t voxelpicOcTreeMinLevel(const voxelpicOcTree *octree);
 size_t voxelpicOcTreeMaxLevel(const voxelpicOcTree *octree);
-voxelpicEnum voxelpicOcTreeLevel(const voxelpicOcTree *octree, size_t index, voxelpicLevel **level);
+voxelpicEnum voxelpicOcTreeLevel(const voxelpicOcTree *octree, size_t index,
+                                 voxelpicLevel **level);
 
+voxelpicLevel *voxelpicLevelNew(size_t capacity);
+void voxelpicLevelFree(voxelpicLevel *level);
 voxelpicEnum voxelpicLevelSize(const voxelpicLevel *level, size_t *num_voxels);
 voxelpicEnum voxelpicLevelToCloud(const voxelpicLevel *level,
-                                        voxelpicPointCloud *cloud);
+                                  voxelpicPointCloud *cloud);
 voxelpicEnum voxelpicLevelEncode(const voxelpicLevel *level,
-                                        voxelpicImage* image);
-voxelpicEnum voxelpicLevelImageSize(size_t level, size_t* width, size_t* height);
+                                 voxelpicImage *image);
+voxelpicEnum voxelpicLevelDecode(const voxelpicImage *image,
+                                 voxelpicLevel *level);
+voxelpicEnum voxelpicLevelImageSize(size_t level, size_t *width,
+                                    size_t *height);
 voxelpicEnum voxelpicLevelSave(const voxelpicLevel *level, FILE *fp);
-voxelpicEnum voxelpicLevelLoad(FILE *fp, voxelpicLevel **level);
+voxelpicEnum voxelpicLevelLoad(FILE *fp, voxelpicLevel *level);
 
-voxelpicImage* voxelpicImageNew(size_t width, size_t height);
-void voxelpicImageFree(voxelpicImage* image);
+voxelpicImage *voxelpicImageNew(size_t width, size_t height);
+void voxelpicImageFree(voxelpicImage *image);
 
 const char *voxelpicError(voxelpicEnum errorCode);
 
 #define VPIC_MAX_ENCODE_VALUE 1273
 
-typedef int_least32_t voxelpicInt;
+typedef uint_least32_t voxelpicInt;
 
-voxelpicEnum voxelpicValueToColor(const voxelpicInt *values,
-                                  voxelpicInt *min, voxelpicInt *max,
-                                  voxelpicPixel *pixels, size_t count);
+voxelpicEnum voxelpicValueToColor(const voxelpicInt *values, voxelpicInt *min,
+                                  voxelpicInt *max, voxelpicColor *colors,
+                                  size_t count);
 
-voxelpicEnum voxelpicColorToValue(const voxelpicPixel *pixels,
-                                  voxelpicInt min, voxelpicInt max,
-                                  voxelpicInt *values, size_t count);
-
+voxelpicEnum voxelpicColorToValue(const voxelpicColor *colors, voxelpicInt min,
+                                  voxelpicInt max, voxelpicInt *values,
+                                  size_t count);
 
 #endif

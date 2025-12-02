@@ -13,15 +13,18 @@ class Index(NamedTuple("Index", [("i", int), ("j", int), ("k", int)])):
         return self < other
 
 
+class Color(NamedTuple("Color", [("red", int), ("green", int),
+                                 ("blue", int)])):
+    @staticmethod
+    def random():
+        return Color(random.randint(0, 255), random.randint(0, 255),
+                     random.randint(0, 255))
+
+
 Vec = NamedTuple("Vec", [("x", float), ("y", float), ("z", float)])
 Bounds = NamedTuple("Bounds", [("min", Vec), ("max", Vec)])
 Voxel = NamedTuple(
-    "Voxel", [("index", Index), ("center", Vec), ("color", Vec)])
-
-
-def random_color():
-    values = [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1]
-    return Vec(*random.choices(values, k=3))
+    "Voxel", [("index", Index), ("center", Vec), ("color", Color)])
 
 
 def generate_point_cloud(path: str, level: int, bounds: Bounds,
@@ -35,7 +38,7 @@ def generate_point_cloud(path: str, level: int, bounds: Bounds,
             for k in range(side):
                 z = (2 * k + 1) / side - 1
                 voxels.append(
-                    Voxel(Index(i, j, k), Vec(x, y, z), random_color()))
+                    Voxel(Index(i, j, k), Vec(x, y, z), Color.random()))
 
     random.shuffle(voxels)
     voxels = voxels[:len(voxels) // 2]

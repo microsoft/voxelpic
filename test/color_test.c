@@ -4,7 +4,7 @@
 
 int range_explicit(voxelpicInt min, voxelpicInt max) {
   voxelpicInt input_values[2048];
-  voxelpicPixel pixels[2048];
+  voxelpicColor pixels[2048];
   voxelpicInt output_values[2048];
 
   voxelpicInt value = min;
@@ -39,7 +39,7 @@ int range_explicit(voxelpicInt min, voxelpicInt max) {
 
 int range_implicit(voxelpicInt min, voxelpicInt max) {
   voxelpicInt input_values[2048];
-  voxelpicPixel pixels[2048];
+  voxelpicColor pixels[2048];
   voxelpicInt output_values[2048];
 
   size_t num_values = (size_t)(max - min);

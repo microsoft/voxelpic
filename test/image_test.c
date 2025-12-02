@@ -2,7 +2,8 @@
 
 #include "voxelpic/voxelpic.h"
 
-int read_test_file(const char *path, size_t *level, voxelpicPointCloud **input) {
+int read_test_file(const char *path, size_t *level,
+                   voxelpicPointCloud **input) {
   FILE *fp;
 
   fp = fopen(path, "r");
@@ -37,11 +38,11 @@ int read_test_file(const char *path, size_t *level, voxelpicPointCloud **input) 
   *input = cloud;
   cloud->size = num_positions;
   voxelpicVec4 *pos_ptr = cloud->positions;
-  voxelpicVec4 *clr_ptr = cloud->colors;
+  voxelpicColor *clr_ptr = cloud->colors;
   for (size_t i = 0; i < num_positions; ++i, ++pos_ptr, ++clr_ptr) {
     pos_ptr->w = 1;
-    clr_ptr->a = 1;
-    ret = fscanf(fp, "%f %f %f %f %f %f\n", &pos_ptr->x, &pos_ptr->y,
+    clr_ptr->a = 255;
+    ret = fscanf(fp, "%f %f %f %hhu %hhu %hhu\n", &pos_ptr->x, &pos_ptr->y,
                  &pos_ptr->z, &clr_ptr->r, &clr_ptr->g, &clr_ptr->b);
     if (ret < 6) {
       fclose(fp);
@@ -57,84 +58,105 @@ int read_test_file(const char *path, size_t *level, voxelpicPointCloud **input) 
   return 0;
 }
 
-int main(int argc, char *argv[])
-{
-    voxelpicEnum ret;
-    size_t level_index;
-    voxelpicPointCloud *input;
-    read_test_file(argv[1], &level_index, &input);
+int main(int argc, char *argv[]) {
+  voxelpicEnum ret;
+  size_t level_index;
+  voxelpicPointCloud *expected;
+  read_test_file(argv[1], &level_index, &expected);
 
-    voxelpicOcTree *octree = voxelpicOcTreeNew(4, level_index);
-    if(octree == NULL){
-        ret = VPIC_OUT_OF_MEMORY;
-        goto error;
-    }
+  voxelpicOcTree *octree = voxelpicOcTreeNew(4, level_index);
+  if (octree == NULL) {
+    ret = VPIC_OUT_OF_MEMORY;
+    goto error;
+  }
 
-    ret = voxelpicOcTreeBuild(octree, input);
+  ret = voxelpicOcTreeBuild(octree, expected);
 
-    if(ret){
-      goto error;
-    }
+  if (ret) {
+    goto error;
+  }
 
-    voxelpicLevel *level;
-    ret = voxelpicOcTreeLevel(octree, level_index, &level);
+  voxelpicLevel *input_level;
+  ret = voxelpicOcTreeLevel(octree, level_index, &input_level);
 
-    if(ret){
-        goto error;
-    }
+  if (ret) {
+    goto error;
+  }
 
-    size_t width, height;
-    ret = voxelpicLevelImageSize(level_index, &width, &height);
+  size_t width, height;
+  ret = voxelpicLevelImageSize(level_index, &width, &height);
 
-    if(ret){
-        goto error;
-    }
+  if (ret) {
+    goto error;
+  }
 
-    voxelpicImage *image = voxelpicImageNew(width, height);
-    if(image == NULL){
-        ret = VPIC_OUT_OF_MEMORY;
-        goto error;
-    }
+  voxelpicImage *image = voxelpicImageNew(width, height);
+  if (image == NULL) {
+    ret = VPIC_OUT_OF_MEMORY;
+    goto error;
+  }
 
-    ret = voxelpicLevelEncode(level, image);
-    
-    if(ret){
-        goto error;
-    }
+  ret = voxelpicLevelEncode(input_level, image);
 
-    FILE *fp;
+  if (ret) {
+    goto error;
+  }
 
-    fp = fopen(argv[2], "w");
-    if(fp == NULL){
-      perror("Bad path");
-      ret = VPIC_ERROR;
-      goto end;
-    }
+  voxelpicLevel *output_level = voxelpicLevelNew(0);
 
-    ret = fprintf(fp, "P6\n%zu %zu\n255\n", image->width, image->height);
-    if(ret < 0){
-      perror("Error writing header");
-      fclose(fp);
-      goto end;
-    }
+  if (output_level == NULL) {
+    ret = VPIC_OUT_OF_MEMORY;
+    goto error;
+  }
 
-    voxelpicPixel *pixel_ptr = image->pixels;
-    for(size_t r=0; r<image->height; ++r)
-    {
-      for(size_t c=0; c<image->width; ++c, ++pixel_ptr)
-      {
-        ret = fwrite((void *)pixel_ptr, sizeof(pixel_ptr->r), 3, fp);
-        if(ret < 0){
-          perror("Error writing pixels");
-          fclose(fp);
-          goto end;
-        }
-      }
-    }
+  ret = voxelpicLevelDecode(image, output_level);
 
-    fclose(fp);
+  if (ret) {
+    goto error;
+  }
 
+  voxelpicPointCloud *actual = voxelpicPointCloudNew(0);
+
+  if (actual == NULL) {
+    ret = VPIC_OUT_OF_MEMORY;
+    goto error;
+  }
+
+  ret = voxelpicLevelToCloud(output_level, actual);
+
+  if (ret) {
+    goto error;
+  }
+
+  if (actual->size != expected->size) {
+    printf("Cloud size does not match (%zu != %zu)\n", actual->size,
+           expected->size);
+    ret = 1;
     goto end;
+  }
+
+  voxelpicVec4 *apos_ptr = actual->positions;
+  voxelpicColor *aclr_ptr = actual->colors;
+  voxelpicVec4 *epos_ptr = expected->positions;
+  voxelpicColor *eclr_ptr = expected->colors;
+  for (size_t i = 0; i < actual->size;
+       ++i, ++apos_ptr, ++epos_ptr, ++aclr_ptr, ++eclr_ptr) {
+    if (voxelpicVec3Compare(apos_ptr, epos_ptr)) {
+      printf("%zu: pos(%f, %f, %f) != pos(%f, %f, %f)\n", i, apos_ptr->x,
+             apos_ptr->y, apos_ptr->z, epos_ptr->x, epos_ptr->y, epos_ptr->z);
+      ret = 1;
+      goto end;
+    }
+
+    if (aclr_ptr->value != eclr_ptr->value) {
+      printf("%zu: clr(%u, %u, %u) != clr(%u, %u, %u)\n", i, aclr_ptr->r,
+             aclr_ptr->g, aclr_ptr->b, eclr_ptr->r, eclr_ptr->g, eclr_ptr->b);
+      ret = 1;
+      goto end;
+    }
+  }
+
+  goto end;
 
 error:
   perror(voxelpicError(ret));
@@ -146,14 +168,24 @@ end:
     octree = NULL;
   }
 
-  if (input) {
-    voxelpicPointCloudFree(input);
-    input = NULL;
+  if (expected) {
+    voxelpicPointCloudFree(expected);
+    expected = NULL;
   }
 
   if (image) {
     voxelpicImageFree(image);
     image = NULL;
+  }
+
+  if (output_level) {
+    voxelpicLevelFree(output_level);
+    output_level = NULL;
+  }
+
+  if (actual) {
+    voxelpicPointCloudFree(actual);
+    actual = NULL;
   }
 
   return ret;
