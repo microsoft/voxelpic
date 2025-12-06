@@ -1,8 +1,12 @@
 # voxelpic
 
 TODO
-- Convert to use bytes for colors to make tests easier
-
+- Move Cloud I/O to library (b/c I'm doing it in multiple places)
+    * Support text and binary files
+- Add PNG support to vpic
+- Add JPEG support to vpic
+- Move all the explainer info over from the other README
+- Add Python wrapper
 
 
 > **Trademarks** This project may contain trademarks or logos for projects, products, or services.

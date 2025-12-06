@@ -599,13 +599,14 @@ voxelpicEnum voxelpicColorToValue(const voxelpicColor *colors, voxelpicInt min,
 const size_t PIXELS_PER_BLOCK = 1;
 const size_t BB_RESOLUTION = 128;
 
-voxelpicEnum voxelpicLevelImageSize(size_t level, size_t *width,
-                                    size_t *height) {
-  if (level < 6) {
+voxelpicEnum voxelpicLevelImageSize(const voxelpicLevel *level_opaque,
+                                    size_t *width, size_t *height) {
+  Level *level = (Level *)level_opaque;
+  if (level->level < 6) {
     return VPIC_INVALID_LEVEL;
   }
 
-  size_t scale = 1 << (level - 6);
+  size_t scale = 1 << (level->level - 6);
   *height = ((135 * PIXELS_PER_BLOCK) * scale);
   *width = (16 * *height) / 9;
   return VPIC_OK;
@@ -1081,4 +1082,94 @@ voxelpicEnum voxelpicLevelDecode(const voxelpicImage *image,
 
   level->size = write_ptr - level->voxels;
   return ret;
+}
+
+voxelpicEnum voxelpicLevelSave(const voxelpicLevel *level_opaque,
+                               const char *path) {
+  if (level_opaque == NULL) {
+    return VPIC_BAD_POINTER;
+  }
+
+  const Level *level = (const Level *)level_opaque;
+  FILE *fp = fopen(path, "w");
+  if (fp == NULL) {
+    return VPIC_IO_ERROR;
+  }
+
+  if (fwrite(&level->level, sizeof(level->level), 1, fp) < 1) {
+    return VPIC_IO_ERROR;
+  }
+
+  if (fwrite(&level->size, sizeof(level->size), 1, fp) < 1) {
+    return VPIC_IO_ERROR;
+  }
+
+  const Voxel *voxel_ptr = level->voxels;
+  for (size_t i = 0; i < level->size; ++i, ++voxel_ptr) {
+    if (fwrite(&voxel_ptr->pos, sizeof(voxel_ptr->pos[0]), 3, fp) < 3) {
+      return VPIC_IO_ERROR;
+    }
+
+    if (fputc((uint_least8_t)voxel_ptr->color.r, fp) == EOF) {
+      return VPIC_IO_ERROR;
+    }
+
+    if (fputc((uint_least8_t)voxel_ptr->color.g, fp) == EOF) {
+      return VPIC_IO_ERROR;
+    }
+
+    if (fputc((uint_least8_t)voxel_ptr->color.b, fp) == EOF) {
+      return VPIC_IO_ERROR;
+    }
+  }
+
+  fclose(fp);
+  return VPIC_OK;
+}
+
+voxelpicEnum voxelpicLevelLoad(const char *path, voxelpicLevel *level_opaque) {
+  FILE *fp = fopen(path, "r");
+  if (fp == NULL) {
+    return VPIC_IO_ERROR;
+  }
+
+  if (level_opaque == NULL) {
+    return VPIC_BAD_POINTER;
+  }
+
+  Level *level = (Level *)level_opaque;
+
+  size_t depth;
+  size_t size;
+  if (fread(&depth, sizeof(depth), 1, fp) < 1) {
+    return VPIC_IO_ERROR;
+  }
+
+  if (fread(&size, sizeof(size), 1, fp) < 1) {
+    return VPIC_IO_ERROR;
+  }
+
+  if (size > level->capacity) {
+    level_grow(level, size);
+  }
+
+  level->level = depth;
+  level->size = 0;
+  for (size_t i = 0; i < size; ++i) {
+    uint_least16_t pos[3];
+    Color color = {{0, 0, 0, 255}};
+
+    if (fread(pos, sizeof(pos[0]), 3, fp) < 3) {
+      return VPIC_IO_ERROR;
+    }
+
+    if (fread(&color, sizeof(color.r), 3, fp) < 3) {
+      return VPIC_IO_ERROR;
+    }
+
+    level_append(level, pos[0], pos[1], pos[2], color);
+  }
+
+  fclose(fp);
+  return VPIC_OK;
 }

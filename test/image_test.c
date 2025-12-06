@@ -84,7 +84,7 @@ int main(int argc, char *argv[]) {
   }
 
   size_t width, height;
-  ret = voxelpicLevelImageSize(level_index, &width, &height);
+  ret = voxelpicLevelImageSize(input_level, &width, &height);
 
   if (ret) {
     goto error;
