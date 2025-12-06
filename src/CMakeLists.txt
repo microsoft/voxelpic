@@ -10,6 +10,10 @@ if(NOT MSVC)
     PUBLIC
       m
   )
+  target_compile_options(voxelpic
+    PRIVATE
+      -Wall
+  )
 endif()
 
 target_include_directories( voxelpic
