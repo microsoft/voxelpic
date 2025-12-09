@@ -1,8 +1,8 @@
 # voxelpic
 
 TODO
-- Move Cloud I/O to library (b/c I'm doing it in multiple places)
-    * Support text and binary files
+- Add Level I/O tests (update level tests to do this)
+- Add Cloud I/O tests (update all tests to use the binary cloud and voxel formats)
 - Add PNG support to vpic
 - Add JPEG support to vpic
 - Move all the explainer info over from the other README

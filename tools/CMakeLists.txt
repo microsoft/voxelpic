@@ -10,7 +10,7 @@ FetchContent_MakeAvailable(cargs)
 find_package(PNG)
 find_package(JPEG)
 
-add_executable(vpic main.c)
+add_executable(vpic vpic.c)
 
 target_link_libraries(vpic
   PRIVATE

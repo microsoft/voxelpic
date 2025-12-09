@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <assert.h>
 
 #include <cargs.h>
 #include <string.h>
@@ -122,6 +123,13 @@ int ppm_read(const char *path, voxelpicImage **image_out) {
     goto file_error;
   }
 
+  char c = fgetc(fp);
+  if(c == EOF){
+    goto file_error;
+  }
+
+  assert(c == ' ' || c == '\n' || c == '\t');
+
   voxelpicColor *color_ptr = image->pixels;
   for (size_t r = 0; r < height; ++r) {
     for (size_t c = 0; c < width; ++c, ++color_ptr) {
@@ -151,6 +159,8 @@ int ppm_read(const char *path, voxelpicImage **image_out) {
   }
 
   fclose(fp);
+
+  *image_out = image;
   return VPIC_OK;
 
 file_error:
@@ -242,8 +252,7 @@ bool ends_with(const char *str, const char *suffix) {
 int main(int argc, char *argv[]) {
   printf("vpic %s\n", VPIC_BUILD_INFO);
   char identifier;
-  cag_option_context context;
-  struct vpic_configuration config = {.mode = MODE_ENCODE,
+  struct vpic_configuration config = {.mode = MODE_BUILD,
                                       .depth = 9,
                                       .image_path = NULL,
                                       .cloud_path = NULL,
@@ -251,6 +260,12 @@ int main(int argc, char *argv[]) {
   int rc = EXIT_SUCCESS;
   voxelpicEnum err;
 
+  voxelpicPointCloud *cloud = NULL;
+  voxelpicOcTree *octree = NULL;
+  voxelpicLevel *voxels = NULL;
+  voxelpicImage *image = NULL;
+
+  cag_option_context context;
   cag_option_prepare(&context, options, CAG_ARRAY_SIZE(options), argc, argv);
   while (cag_option_fetch(&context)) {
     identifier = cag_option_get(&context);
@@ -289,172 +304,235 @@ int main(int argc, char *argv[]) {
     case 'h':
       goto usage;
     }
-
-    voxelpicPointCloud *cloud = NULL;
-    voxelpicLevel *voxels = NULL;
-    voxelpicImage *image = NULL;
-
-    if (config.mode == MODE_BUILD) {
-      // read cloud
-      // encode as octree
-
-      return EXIT_SUCCESS;
-    }
-
-    if (config.mode == MODE_ENCODE) {
-      if (config.voxels_path == NULL) {
-        perror("voxels required for encoding");
-        err = EXIT_FAILURE;
-        goto usage;
-      }
-
-      if (config.image_path == NULL) {
-        perror("image required for encoding");
-        err = EXIT_FAILURE;
-        goto usage;
-      }
-
-      voxels = voxelpicLevelNew(0);
-      if (voxels == NULL) {
-        perror("Out of memory");
-        err = EXIT_FAILURE;
-        goto usage;
-      }
-
-      rc = voxelpicLevelLoad(config.voxels_path, voxels);
-
-      if (rc) {
-        perror(voxelpicError(rc));
-        err = EXIT_FAILURE;
-        goto usage;
-      }
-
-      size_t width, height;
-      rc = voxelpicLevelImageSize(voxels, &width, &height);
-      if (rc) {
-        perror(voxelpicError(rc));
-        err = EXIT_FAILURE;
-        goto usage;
-      }
-
-      image = voxelpicImageNew(width, height);
-      rc = voxelpicLevelEncode(voxels, image);
-
-      if (rc) {
-        perror(voxelpicError(rc));
-        err = EXIT_FAILURE;
-        goto usage;
-      }
-
-      if (ends_with(config.image_path, ".ppm")) {
-        ppm_write(config.image_path, image);
-      }
-#ifdef VPIC_PNG
-      else if (ends_with(config.image_path, ".png")) {
-        png_write(config.image_path, image);
-      }
-#endif
-#ifdef VPIC_JPEG
-      else if (ends_with(config.image_path, ".jpg") ||
-               ends_with(config.image_path, ".jpeg")) {
-        jpeg_write(config.image_path, image);
-      }
-#endif
-      else {
-        printf("Unsupported image format. Supported: PPM (.ppm)");
-#ifdef VPIC_PNG
-        printf(", PNG (.png)");
-#endif
-#ifdef VPIC_JPEG
-        printf(", JPEG (.jpg,.jpeg)");
-#endif
-        printf("\n");
-        err = EXIT_FAILURE;
-        goto usage;
-      }
-
-      return EXIT_SUCCESS;
-    }
-
-    if (config.mode == MODE_DECODE) {
-      if (config.voxels_path == NULL) {
-        perror("voxels required for encoding");
-        err = EXIT_FAILURE;
-        goto usage;
-      }
-
-      if (config.image_path == NULL) {
-        perror("image required for encoding");
-        err = EXIT_FAILURE;
-        goto usage;
-      }
-
-      if (ends_with(config.image_path, ".ppm")) {
-        ppm_read(config.image_path, &image);
-      }
-#ifdef VOXELPIC_PNG
-      else if (ends_with(config.image_path, ".png")) {
-        png_read(config.image_path, &image);
-      }
-#endif
-#ifdef VOXELPIC_JPEG
-      else if (ends_with(config.image_path, ".jpg") ||
-               ends_with(config.image_path, ".jpeg")) {
-        jpeg_read(config.image_path, &image);
-      }
-#endif
-      else {
-        printf("Unsupported image format. Supported: PPM (.ppm)");
-#ifdef VOXELPIC_PNG
-        printf(", PNG (.png)");
-#endif
-#ifdef VOXELPIC_JPEG
-        printf(", JPEG (.jpg,.jpeg)");
-#endif
-        printf("\n");
-        err = EXIT_FAILURE;
-        goto usage;
-      }
-
-      voxels = voxelpicLevelNew(0);
-      rc = voxelpicLevelDecode(image, voxels);
-
-      if (rc) {
-        perror(voxelpicError(rc));
-        err = EXIT_FAILURE;
-        goto usage;
-      }
-
-      rc = voxelpicLevelSave(voxels, config.voxels_path);
-
-      if (rc) {
-        perror(voxelpicError(rc));
-        err = EXIT_FAILURE;
-        goto usage;
-      }
-
-      return EXIT_SUCCESS;
-    }
-
-  usage:
-    if (cloud != NULL) {
-      voxelpicPointCloudFree(cloud);
-      cloud = NULL;
-    }
-
-    if (voxels != NULL) {
-      voxelpicLevelFree(voxels);
-      voxels = NULL;
-    }
-
-    if (image != NULL) {
-      voxelpicImageFree(image);
-      image = NULL;
-    }
-
-    printf("Usage: vpic [OPTION]...\n");
-    printf("voxelpic voxel to image encoder/decoder.\n\n");
-    cag_option_print(options, CAG_ARRAY_SIZE(options), stdout);
-    return rc;
   }
+
+  if (config.mode == MODE_BUILD) {
+    if (config.cloud_path == NULL) {
+      printf("cloud required for building input\n");
+      err = EXIT_FAILURE;
+      goto usage;
+    }
+
+    if (config.voxels_path == NULL) {
+      printf("voxels path required for building output\n");
+      err = EXIT_FAILURE;
+      goto usage;
+    }
+
+    if (config.depth < 1) {
+      printf("depth must be positive\n");
+      err = EXIT_FAILURE;
+      goto usage;
+    }
+
+    cloud = voxelpicPointCloudNew(0);
+
+    if (cloud == NULL) {
+      rc = VPIC_OUT_OF_MEMORY;
+      goto error;
+    }
+
+    rc = voxelpicPointCloudLoad(config.cloud_path, cloud);
+
+    if (rc) {
+      goto error;
+    }
+
+    octree = voxelpicOcTreeNew(config.depth, config.depth);
+    if (octree == NULL) {
+      rc = VPIC_ERROR;
+      goto error;
+    }
+
+    rc = voxelpicOcTreeBuild(octree, cloud);
+    if(rc){
+      goto error;
+    }
+
+    rc = voxelpicOcTreeLevel(octree, config.depth, &voxels);
+
+    if (rc) {
+      goto error;
+    }
+
+    rc = voxelpicLevelSave(voxels, config.voxels_path);
+
+    if (rc) {
+      goto error;
+    }
+
+    goto cleanup;
+  }
+
+  if (config.mode == MODE_ENCODE) {
+    if (config.voxels_path == NULL) {
+      printf("voxels path required for encoding input\n");
+      err = EXIT_FAILURE;
+      goto usage;
+    }
+
+    if (config.image_path == NULL) {
+      printf("image path required for encoding output\n");
+      err = EXIT_FAILURE;
+      goto usage;
+    }
+
+    voxels = voxelpicLevelNew(0);
+    if (voxels == NULL) {
+      rc = VPIC_OUT_OF_MEMORY;
+      goto error;
+    }
+
+    rc = voxelpicLevelLoad(config.voxels_path, voxels);
+
+    if (rc) {
+      goto error;
+    }
+
+    size_t width, height;
+    rc = voxelpicLevelImageSize(voxels, &width, &height);
+    if (rc) {
+      goto error;
+    }
+
+    image = voxelpicImageNew(width, height);
+    if (image == NULL) {
+      rc = VPIC_OUT_OF_MEMORY;
+      goto error;
+    }
+
+    rc = voxelpicLevelEncode(voxels, image);
+
+    if (rc) {
+      goto error;
+    }
+
+    if (ends_with(config.image_path, ".ppm")) {
+      rc = ppm_write(config.image_path, image);
+      if (rc) {
+        goto error;
+      }
+    }
+#ifdef VPIC_PNG
+    else if (ends_with(config.image_path, ".png")) {
+      png_write(config.image_path, image);
+    }
+#endif
+#ifdef VPIC_JPEG
+    else if (ends_with(config.image_path, ".jpg") ||
+             ends_with(config.image_path, ".jpeg")) {
+      jpeg_write(config.image_path, image);
+    }
+#endif
+    else {
+      printf("Unsupported image format. Supported: PPM (.ppm)");
+#ifdef VPIC_PNG
+      printf(", PNG (.png)");
+#endif
+#ifdef VPIC_JPEG
+      printf(", JPEG (.jpg,.jpeg)");
+#endif
+      printf("\n");
+      err = EXIT_FAILURE;
+      goto usage;
+    }
+
+    goto cleanup;
+  }
+
+  if (config.mode == MODE_DECODE) {
+    if (config.image_path == NULL) {
+      printf("image path required for decoding input\n");
+      err = EXIT_FAILURE;
+      goto usage;
+    }
+
+    if (config.voxels_path == NULL) {
+      printf("voxels path required for decoding output\n");
+      err = EXIT_FAILURE;
+      goto usage;
+    }
+
+    if (ends_with(config.image_path, ".ppm")) {
+      rc = ppm_read(config.image_path, &image);
+      if (rc) {
+        goto error;
+      }
+    }
+#ifdef VOXELPIC_PNG
+    else if (ends_with(config.image_path, ".png")) {
+      png_read(config.image_path, &image);
+    }
+#endif
+#ifdef VOXELPIC_JPEG
+    else if (ends_with(config.image_path, ".jpg") ||
+             ends_with(config.image_path, ".jpeg")) {
+      jpeg_read(config.image_path, &image);
+    }
+#endif
+    else {
+      printf("Unsupported image format. Supported: PPM (.ppm)");
+#ifdef VOXELPIC_PNG
+      printf(", PNG (.png)");
+#endif
+#ifdef VOXELPIC_JPEG
+      printf(", JPEG (.jpg,.jpeg)");
+#endif
+      printf("\n");
+      err = EXIT_FAILURE;
+      goto usage;
+    }
+
+    voxels = voxelpicLevelNew(0);
+    if (voxels == NULL) {
+      rc = VPIC_OUT_OF_MEMORY;
+      goto error;
+    }
+
+    rc = voxelpicLevelDecode(image, voxels);
+
+    if (rc) {
+      goto error;
+    }
+
+    rc = voxelpicLevelSave(voxels, config.voxels_path);
+
+    if (rc) {
+      goto error;
+    }
+
+    goto cleanup;
+  }
+
+error:
+  err = EXIT_FAILURE;
+  printf("%s\n", voxelpicError(rc));
+
+usage:
+  printf("Usage: vpic [OPTION]...\n");
+  printf("voxelpic voxel to image encoder/decoder.\n\n");
+  cag_option_print(options, CAG_ARRAY_SIZE(options), stdout);
+
+cleanup:
+  if (cloud != NULL) {
+    voxelpicPointCloudFree(cloud);
+    cloud = NULL;
+  }
+
+  if (voxels != NULL && config.mode != MODE_BUILD) {
+    voxelpicLevelFree(voxels);
+    voxels = NULL;
+  }
+
+  if (octree != NULL) {
+    voxelpicOcTreeFree(octree);
+    octree = NULL;
+  }
+
+  if (image != NULL) {
+    voxelpicImageFree(image);
+    image = NULL;
+  }
+
+  return rc;
 }

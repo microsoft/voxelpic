@@ -46,13 +46,14 @@ typedef void voxelpicLevel;
 typedef uint_least32_t voxelpicEnum;
 
 #define VPIC_OK 0
-#define VPIC_ERROR 1
-#define VPIC_INVALID_LEVEL 2
-#define VPIC_BAD_POINTER 3
-#define VPIC_TOO_SMALL 4
-#define VPIC_OUT_OF_MEMORY 5
-#define VPIC_OUT_OF_RANGE 6
-#define VPIC_IO_ERROR 7
+#define VPIC_ERROR 1001
+#define VPIC_INVALID_LEVEL 1002
+#define VPIC_BAD_POINTER 1003
+#define VPIC_TOO_SMALL 1004
+#define VPIC_OUT_OF_MEMORY 1005
+#define VPIC_OUT_OF_RANGE 1006
+#define VPIC_IO_ERROR 1007
+#define VPIC_UNINITIALIZED 1008
 
 #define VPIC_BUILD_INFO                                                        \
   (VOXELPIC_VERSION " (" VOXELPIC_BUILD_NAME ", " VOXELPIC_BUILD_DATE          \

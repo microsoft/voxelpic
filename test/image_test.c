@@ -5,33 +5,30 @@
 int read_test_file(const char *path, size_t *level,
                    voxelpicPointCloud **input) {
   FILE *fp;
+  int rc = 0;
 
   fp = fopen(path, "r");
   if (fp == NULL) {
-    perror("Invalid file path");
+    perror("Error opening test file");
     return 1;
   }
 
-  int ret = fscanf(fp, "%zu\n", level);
-  if (ret < 1) {
-    fclose(fp);
-    perror("Test file format error");
-    return 1;
+  int_least32_t value;
+
+  if (fread(&value, sizeof(value), 1, fp) < 1) {
+    goto file_error;
   }
 
-  size_t num_positions = 0;
-  ret = fscanf(fp, "%zu\n", &num_positions);
-  if (ret < 1) {
-    fclose(fp);
-    perror("Test file format error");
-    return 1;
+  *level = (size_t)value;
+
+  if (fread(&value, sizeof(value), 1, fp) < 1) {
+    goto file_error;
   }
 
-  // load the level directly from a level file
+  size_t num_positions = (size_t)value;
 
   voxelpicPointCloud *cloud = voxelpicPointCloudNew((size_t)num_positions);
   if (cloud == NULL) {
-    fclose(fp);
     return VPIC_OUT_OF_MEMORY;
   }
 
@@ -42,20 +39,29 @@ int read_test_file(const char *path, size_t *level,
   for (size_t i = 0; i < num_positions; ++i, ++pos_ptr, ++clr_ptr) {
     pos_ptr->w = 1;
     clr_ptr->a = 255;
-    ret = fscanf(fp, "%f %f %f %hhu %hhu %hhu\n", &pos_ptr->x, &pos_ptr->y,
-                 &pos_ptr->z, &clr_ptr->r, &clr_ptr->g, &clr_ptr->b);
-    if (ret < 6) {
-      fclose(fp);
-      voxelpicPointCloudFree(*input);
-      *input = NULL;
-      perror("Test file format error");
-      return 1;
+    if (fread(pos_ptr, sizeof(pos_ptr->x), 3, fp) < 3) {
+      goto file_error;
+    }
+
+    if (fread(clr_ptr, sizeof(clr_ptr->r), 3, fp) < 3) {
+      goto file_error;
     }
   }
 
-  fclose(fp);
+  goto cleanup;
 
-  return 0;
+file_error:
+  if (*input != NULL) {
+    voxelpicPointCloudFree(*input);
+    *input = NULL;
+  }
+
+  perror("Error reading from test file");
+  rc = 1;
+
+cleanup:
+  fclose(fp);
+  return rc;
 }
 
 int main(int argc, char *argv[]) {
@@ -159,8 +165,7 @@ int main(int argc, char *argv[]) {
   goto end;
 
 error:
-  perror(voxelpicError(ret));
-  perror("\n");
+  printf("%s\n", voxelpicError(ret));
 
 end:
   if (octree) {

@@ -1,6 +1,7 @@
 import argparse
 import os
 import random
+import struct
 import sys
 from typing import List, NamedTuple
 
@@ -64,19 +65,18 @@ def generate_point_cloud(path: str, level: int, bounds: Bounds,
 
     voxels.sort(key=lambda v: v.index)
 
-    with open(path, "w") as file:
-        file.write(F"{level}\n")
-        file.write(f"{num_positions}\n")
+    with open(path, "wb") as file:
+        file.write(struct.pack("ii", level, num_positions))
         for i in index:
             p = positions[i]
             c = colors[i]
-            file.write(f"{p[0]} {p[1]} {p[2]} {c[0]} {c[1]} {c[2]}\n")
+            file.write(struct.pack("fffBBB", *p, *c))
 
-        file.write(f"{len(voxels)}\n")
+        file.write(struct.pack("i", len(voxels)))
         for v in voxels:
             p = v.center
             c = v.color
-            file.write(f"{p[0]} {p[1]} {p[2]} {c[0]} {c[1]} {c[2]}\n")
+            file.write(struct.pack("fffBBB", *p, *c))
 
 
 if __name__ == "__main__":
@@ -91,7 +91,7 @@ if __name__ == "__main__":
         os.makedirs(args.output_dir)
 
     for level in range(1, args.max_level + 1):
-        path = os.path.join(args.output_dir, f"voxel_{level}.txt")
+        path = os.path.join(args.output_dir, f"voxel_{level}.dat")
         if os.path.exists(path):
             print(path, "exists, skipping")
             continue

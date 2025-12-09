@@ -1,6 +1,7 @@
 #include "voxelpic.h"
 #include <assert.h>
 #include <complex.h>
+#include <errno.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -269,12 +270,7 @@ voxelpicOcTree *voxelpicOcTreeNew(size_t min_level, size_t max_level) {
   octree->min_level = min_level;
   octree->max_level = max_level;
   octree->num_levels = max_level - min_level + 1;
-  octree->levels = malloc(sizeof(Level) * octree->num_levels);
-  if (octree->levels == NULL) {
-    free(octree);
-    return NULL;
-  }
-
+  octree->levels = NULL;
   octree->bounds.min = BOUNDS_MIN;
   octree->bounds.max = BOUNDS_MAX;
   return octree;
@@ -286,6 +282,14 @@ voxelpicEnum voxelpicOcTreeBuild(voxelpicOcTree *octree_opaque,
   size_t cloud_size = point_cloud->size;
   size_t cloud_bytes = sizeof(Vec) * cloud_size;
   voxelpicEnum ret = VPIC_OK;
+
+  if(point_cloud == NULL){
+    return VPIC_BAD_POINTER;
+  }
+
+  if(point_cloud->size == 0){
+    return VPIC_UNINITIALIZED;
+  }
 
   Vec *positions = alloc_simd_vector(cloud_bytes);
   Voxel *voxels = NULL;
@@ -314,6 +318,12 @@ voxelpicEnum voxelpicOcTreeBuild(voxelpicOcTree *octree_opaque,
     voxel_ptr->color.b = color_ptr->b;
     voxel_ptr->color.a = color_ptr->a;
     voxel_ptr->center = VEC_ZERO;
+  }
+
+  octree->levels = malloc(sizeof(Level) * octree->num_levels);
+  if (octree->levels == NULL) {
+    free(octree);
+    return VPIC_OUT_OF_MEMORY;
   }
 
   float scale = 0.5f;
@@ -383,6 +393,10 @@ size_t voxelpicOcTreeMaxLevel(const voxelpicOcTree *octree_opaque) {
 voxelpicEnum voxelpicOcTreeLevel(const voxelpicOcTree *octree_opaque,
                                  size_t index, voxelpicLevel **level) {
   OcTree *octree = (OcTree *)octree_opaque;
+  if (octree->levels == NULL) {
+    return VPIC_UNINITIALIZED;
+  }
+
   if (index < octree->min_level) {
     return VPIC_INVALID_LEVEL;
   }
@@ -459,6 +473,7 @@ const char *voxelpicError(voxelpicEnum errorCode) {
     return "OK";
 
   case VPIC_ERROR:
+
     return "Unspecified error";
 
   case VPIC_TOO_SMALL:
@@ -472,6 +487,15 @@ const char *voxelpicError(voxelpicEnum errorCode) {
 
   case VPIC_OUT_OF_MEMORY:
     return "Out of memory";
+
+  case VPIC_OUT_OF_RANGE:
+    return "Out of range";
+
+  case VPIC_UNINITIALIZED:
+    return "Not initialized";
+
+  case VPIC_IO_ERROR:
+    return "I/O error";
   }
 
   return "Invalid error code";
@@ -526,7 +550,7 @@ const uint_least32_t EMPTY = 0xFFFFFFFF;
 
 static inline void color_to_value(Color color, uint_least32_t min,
                                   uint_least32_t range, voxelpicInt *value) {
-  if (color.value == 0) {
+  if (!(color.r != 0 || color.g != 0 || color.b != 0)) {
     *value = EMPTY;
     return;
   }
@@ -971,7 +995,7 @@ voxelpicLevel *voxelpicLevelNew(size_t capacity) {
 void voxelpicLevelFree(voxelpicLevel *level_opaque) {
   Level *level = (Level *)level_opaque;
   if (level->by_ref) {
-    perror("Attempt to free OcTree owned level object");
+    printf("Attempt to free OcTree owned level object");
     return;
   }
 
@@ -1116,48 +1140,65 @@ voxelpicEnum voxelpicLevelSave(const voxelpicLevel *level_opaque,
     return VPIC_BAD_POINTER;
   }
 
+  voxelpicEnum rc = VPIC_OK;
+
   const Level *level = (const Level *)level_opaque;
   FILE *fp = fopen(path, "w");
   if (fp == NULL) {
+    perror("Error opening level file for writing");
     return VPIC_IO_ERROR;
   }
 
-  if (fwrite(&level->level, sizeof(level->level), 1, fp) < 1) {
-    return VPIC_IO_ERROR;
+  int_least32_t value = (int_least32_t)level->level;
+
+  if (fwrite(&value, sizeof(value), 1, fp) < 1) {
+    goto file_error;
   }
 
-  if (fwrite(&level->size, sizeof(level->size), 1, fp) < 1) {
-    return VPIC_IO_ERROR;
+  value = (int_least32_t)level->size;
+
+  if (fwrite(&value, sizeof(value), 1, fp) < 1) {
+    goto file_error;
   }
 
   const Voxel *voxel_ptr = level->voxels;
   for (size_t i = 0; i < level->size; ++i, ++voxel_ptr) {
     if (fwrite(&voxel_ptr->pos, sizeof(voxel_ptr->pos[0]), 3, fp) < 3) {
-      return VPIC_IO_ERROR;
+      goto file_error;
     }
 
     if (fputc((uint_least8_t)voxel_ptr->color.r, fp) == EOF) {
-      return VPIC_IO_ERROR;
+      goto file_error;
     }
 
     if (fputc((uint_least8_t)voxel_ptr->color.g, fp) == EOF) {
-      return VPIC_IO_ERROR;
+      goto file_error;
     }
 
     if (fputc((uint_least8_t)voxel_ptr->color.b, fp) == EOF) {
-      return VPIC_IO_ERROR;
+      goto file_error;
     }
   }
 
+  goto cleanup;
+
+file_error:
+  perror("Error writing to level file");
+  rc = VPIC_IO_ERROR;
+
+cleanup:
   fclose(fp);
-  return VPIC_OK;
+  return rc;
 }
 
 voxelpicEnum voxelpicLevelLoad(const char *path, voxelpicLevel *level_opaque) {
   FILE *fp = fopen(path, "r");
   if (fp == NULL) {
+    perror("Error opening level file for reading");
     return VPIC_IO_ERROR;
   }
+
+  voxelpicEnum rc = VPIC_OK;
 
   if (level_opaque == NULL) {
     return VPIC_BAD_POINTER;
@@ -1165,39 +1206,50 @@ voxelpicEnum voxelpicLevelLoad(const char *path, voxelpicLevel *level_opaque) {
 
   Level *level = (Level *)level_opaque;
 
-  size_t depth;
-  size_t size;
-  if (fread(&depth, sizeof(depth), 1, fp) < 1) {
-    return VPIC_IO_ERROR;
+  int_least32_t value;
+
+  if (fread(&value, sizeof(value), 1, fp) < 1) {
+    goto file_error;
   }
 
-  if (fread(&size, sizeof(size), 1, fp) < 1) {
-    return VPIC_IO_ERROR;
+  level->level = (size_t)value;
+
+  if (fread(&value, sizeof(value), 1, fp) < 1) {
+    goto file_error;
   }
+
+  size_t size = (size_t)value;
 
   if (size > level->capacity) {
     level_grow(level, size);
   }
 
-  level->level = depth;
   level->size = 0;
   for (size_t i = 0; i < size; ++i) {
     uint_least16_t pos[3];
     Color color = {{0, 0, 0, 255}};
 
     if (fread(pos, sizeof(pos[0]), 3, fp) < 3) {
-      return VPIC_IO_ERROR;
+      goto file_error;
     }
 
     if (fread(&color, sizeof(color.r), 3, fp) < 3) {
-      return VPIC_IO_ERROR;
+      goto file_error;
     }
 
     level_append(level, pos[0], pos[1], pos[2], color);
   }
 
+  goto cleanup;
+
+file_error:
+  perror("Error reading from level file");
+  rc = VPIC_IO_ERROR;
+
+cleanup:
+
   fclose(fp);
-  return VPIC_OK;
+  return rc;
 }
 
 voxelpicEnum voxelpicPointCloudSave(const voxelpicPointCloud *cloud,
@@ -1206,60 +1258,80 @@ voxelpicEnum voxelpicPointCloudSave(const voxelpicPointCloud *cloud,
     return VPIC_BAD_POINTER;
   }
 
+  voxelpicEnum rc = VPIC_OK;
+
   FILE *fp = fopen(path, "w");
   if (fp == NULL) {
+    perror("Error opening cloud file for writing");
     return VPIC_IO_ERROR;
   }
 
-  if (fwrite(&cloud->size, sizeof(cloud->size), 1, fp) < 1) {
-    return VPIC_IO_ERROR;
+  int value = (int_least32_t)cloud->size;
+
+  if (fwrite(&value, sizeof(value), 1, fp) < 1) {
+    goto file_error;
   }
 
   const voxelpicVec4 *pos_ptr = cloud->positions;
   const Color *clr_ptr = cloud->colors;
   for (size_t i = 0; i < cloud->size; ++i, ++pos_ptr, ++clr_ptr) {
     if (fwrite(pos_ptr, sizeof(pos_ptr->x), 3, fp) < 3) {
-      return VPIC_IO_ERROR;
+    goto file_error;
     }
 
     if (fputc(clr_ptr->r, fp) == EOF) {
-      return VPIC_IO_ERROR;
+    goto file_error;
     }
 
     if (fputc(clr_ptr->g, fp) == EOF) {
-      return VPIC_IO_ERROR;
+    goto file_error;
     }
 
     if (fputc(clr_ptr->b, fp) == EOF) {
-      return VPIC_IO_ERROR;
+    goto file_error;
     }
   }
 
+  goto cleanup;
+
+file_error:
+  perror("Error writing to cloud file");
+  rc = VPIC_IO_ERROR;
+
+cleanup:
   fclose(fp);
-  return VPIC_OK;
+  return rc;
 }
 
 voxelpicEnum voxelpicPointCloudLoad(const char *path,
                                     voxelpicPointCloud *cloud) {
   FILE *fp = fopen(path, "r");
   if (fp == NULL) {
+    perror("Error opening cloud file for reading");
     return VPIC_IO_ERROR;
   }
+
+  voxelpicEnum rc = VPIC_OK;
 
   if (cloud == NULL) {
     return VPIC_BAD_POINTER;
   }
 
-  size_t size;
-  if (fread(&size, sizeof(size), 1, fp) < 1) {
-    return VPIC_IO_ERROR;
+  int_least32_t value;
+  if (fread(&value, sizeof(value), 1, fp) < 1) {
+    goto file_error;
   }
+
+  size_t size = (size_t)value;
 
   if (size > cloud->capacity) {
-    cloud_grow(cloud, size);
+    voxelpicEnum err = cloud_grow(cloud, size);
+    if (err) {
+      return err;
+    }
   }
 
-  cloud->size = 0;
+  cloud->size = size;
   Vec *pos_ptr = cloud->positions;
   Color *clr_ptr = cloud->colors;
   for (size_t i = 0; i < size; ++i, ++pos_ptr, ++clr_ptr) {
@@ -1267,14 +1339,21 @@ voxelpicEnum voxelpicPointCloudLoad(const char *path,
     clr_ptr->a = 255;
 
     if (fread(pos_ptr, sizeof(pos_ptr->x), 3, fp) < 3) {
-      return VPIC_IO_ERROR;
+      goto file_error;
     }
 
     if (fread(clr_ptr, sizeof(clr_ptr->r), 3, fp) < 3) {
-      return VPIC_IO_ERROR;
+      goto file_error;
     }
   }
 
+  goto cleanup;
+
+file_error:
+  perror("Error reading from cloud file");
+  rc = VPIC_IO_ERROR;
+
+cleanup:
   fclose(fp);
-  return VPIC_OK;
+  return rc;
 }

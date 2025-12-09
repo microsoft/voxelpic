@@ -5,25 +5,27 @@
 int read_test_file(const char *path, size_t *level, voxelpicPointCloud **input,
                    voxelpicPointCloud **expected) {
   FILE *fp;
+  int rc = 0;
+
+  int_least32_t value;
 
   fp = fopen(path, "r");
   if (fp == NULL) {
-    perror("Invalid file path");
+    perror("Error opening test file");
     return 1;
   }
 
-  int ret = fscanf(fp, "%zu\n", level);
-  if (ret < 1) {
-    perror("Test file format error");
-    return 1;
+  if (fread(&value, sizeof(value), 1, fp) < 1) {
+    goto file_error;
   }
 
-  size_t num_positions = 0;
-  ret = fscanf(fp, "%zu\n", &num_positions);
-  if (ret < 1) {
-    perror("Test file format error");
-    return 1;
+  *level = (size_t)value;
+
+  if (fread(&value, sizeof(value), 1, fp) < 1) {
+    goto file_error;
   }
+
+  size_t num_positions = (size_t)value;
 
   voxelpicPointCloud *cloud = voxelpicPointCloudNew((size_t)num_positions);
   if (cloud == NULL) {
@@ -37,23 +39,20 @@ int read_test_file(const char *path, size_t *level, voxelpicPointCloud **input,
   for (size_t i = 0; i < num_positions; ++i, ++pos_ptr, ++clr_ptr) {
     pos_ptr->w = 1;
     clr_ptr->a = 255;
-    ret = fscanf(fp, "%f %f %f %hhu %hhu %hhu\n", &pos_ptr->x, &pos_ptr->y,
-                 &pos_ptr->z, &clr_ptr->r, &clr_ptr->g, &clr_ptr->b);
-    if (ret < 6) {
-      voxelpicPointCloudFree(*input);
-      *input = NULL;
-      perror("Test file format error");
-      return 1;
+    if (fread(pos_ptr, sizeof(pos_ptr->x), 3, fp) < 3) {
+      goto file_error;
+    }
+
+    if (fread(clr_ptr, sizeof(clr_ptr->r), 3, fp) < 3) {
+      goto file_error;
     }
   }
 
-  ret = fscanf(fp, "%zu\n", &num_positions);
-  if (ret < 1) {
-    voxelpicPointCloudFree(*input);
-    *input = NULL;
-    perror("Test file format error");
-    return 1;
+  if (fread(&value, sizeof(value), 1, fp) < 1) {
+    goto file_error;
   }
+
+  num_positions = (size_t)value;
 
   cloud = voxelpicPointCloudNew((size_t)num_positions);
   if (cloud == NULL) {
@@ -67,24 +66,39 @@ int read_test_file(const char *path, size_t *level, voxelpicPointCloud **input,
   for (size_t i = 0; i < num_positions; ++i, ++pos_ptr, ++clr_ptr) {
     pos_ptr->w = 1;
     clr_ptr->a = 255;
-    ret = fscanf(fp, "%f %f %f %hhu %hhu %hhu\n", &pos_ptr->x, &pos_ptr->y,
-                 &pos_ptr->z, &clr_ptr->r, &clr_ptr->g, &clr_ptr->b);
-    if (ret < 6) {
-      voxelpicPointCloudFree(*input);
-      *input = NULL;
-      voxelpicPointCloudFree(*expected);
-      *expected = NULL;
-      perror("Test file format error");
-      return 1;
+    if (fread(pos_ptr, sizeof(pos_ptr->x), 3, fp) < 3) {
+      goto file_error;
+    }
+
+    if (fread(clr_ptr, sizeof(clr_ptr->r), 3, fp) < 3) {
+      goto file_error;
     }
   }
 
-  return 0;
+  goto cleanup;
+
+file_error:
+  if (*input != NULL) {
+    voxelpicPointCloudFree(*input);
+    *input = NULL;
+  }
+
+  if (*expected != NULL) {
+    voxelpicPointCloudFree(*expected);
+    *expected = NULL;
+  }
+
+  perror("Error reading from test file");
+  rc = 1;
+
+cleanup:
+  fclose(fp);
+  return rc;
 }
 
 int main(int argc, const char *argv[]) {
   if (argc != 2) {
-    perror("Missing test file\n");
+    printf("Missing test file\n");
     return 1;
   }
 
@@ -162,8 +176,7 @@ int main(int argc, const char *argv[]) {
   goto end;
 
 error:
-  perror(voxelpicError(ret));
-  perror("\n");
+  printf("%s\n", voxelpicError(ret));
 
 end:
   if (octree) {
