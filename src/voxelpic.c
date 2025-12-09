@@ -108,29 +108,55 @@ int voxelpicVec3Compare(voxelpicVec4 *lhs, voxelpicVec4 *rhs) {
   return 0;
 }
 
-voxelpicPointCloud *voxelpicPointCloudNew(size_t size) {
+voxelpicEnum cloud_grow(voxelpicPointCloud *cloud, size_t new_capacity) {
+  Vec *positions = alloc_simd_vector(new_capacity * sizeof(Vec));
+  if (positions == NULL) {
+    return VPIC_OUT_OF_MEMORY;
+  }
+
+  Color *colors = alloc_simd_vector(new_capacity * sizeof(Color));
+  if (colors == NULL) {
+    aligned_free(positions);
+    return VPIC_OUT_OF_MEMORY;
+  }
+
+  if (cloud->capacity == 0) {
+    assert(cloud->positions == NULL);
+    assert(cloud->colors == NULL);
+    cloud->positions = positions;
+    cloud->colors = colors;
+    cloud->capacity = new_capacity;
+    cloud->size = 0;
+    return VPIC_OK;
+  }
+
+  memcpy((void *)positions, (void *)cloud->positions,
+         cloud->size * sizeof(Vec));
+  memcpy((void *)colors, (void *)cloud->colors, cloud->size * sizeof(Color));
+  aligned_free(cloud->positions);
+  aligned_free(cloud->colors);
+  cloud->positions = positions;
+  cloud->colors = colors;
+  cloud->capacity = new_capacity;
+
+  return VPIC_OK;
+}
+
+voxelpicPointCloud *voxelpicPointCloudNew(size_t capacity) {
   voxelpicPointCloud *cloud = malloc(sizeof(voxelpicPointCloud));
   if (cloud == NULL) {
     return NULL;
   }
 
-  cloud->capacity = size;
+  cloud->capacity = capacity;
   cloud->size = 0;
-  if (size == 0) {
-    cloud->positions = NULL;
-    cloud->colors = NULL;
+  cloud->positions = NULL;
+  cloud->colors = NULL;
+  if (capacity == 0) {
     return cloud;
   }
 
-  cloud->positions = (Vec *)alloc_simd_vector(size * sizeof(Vec));
-  if (cloud->positions == NULL) {
-    free(cloud);
-    return NULL;
-  }
-
-  cloud->colors = (Color *)alloc_simd_vector(size * sizeof(Color));
-  if (cloud->colors == NULL) {
-    free(cloud->positions);
+  if (cloud_grow(cloud, capacity)) {
     free(cloud);
     return NULL;
   }
@@ -1168,6 +1194,85 @@ voxelpicEnum voxelpicLevelLoad(const char *path, voxelpicLevel *level_opaque) {
     }
 
     level_append(level, pos[0], pos[1], pos[2], color);
+  }
+
+  fclose(fp);
+  return VPIC_OK;
+}
+
+voxelpicEnum voxelpicPointCloudSave(const voxelpicPointCloud *cloud,
+                                    const char *path) {
+  if (cloud == NULL) {
+    return VPIC_BAD_POINTER;
+  }
+
+  FILE *fp = fopen(path, "w");
+  if (fp == NULL) {
+    return VPIC_IO_ERROR;
+  }
+
+  if (fwrite(&cloud->size, sizeof(cloud->size), 1, fp) < 1) {
+    return VPIC_IO_ERROR;
+  }
+
+  const voxelpicVec4 *pos_ptr = cloud->positions;
+  const Color *clr_ptr = cloud->colors;
+  for (size_t i = 0; i < cloud->size; ++i, ++pos_ptr, ++clr_ptr) {
+    if (fwrite(pos_ptr, sizeof(pos_ptr->x), 3, fp) < 3) {
+      return VPIC_IO_ERROR;
+    }
+
+    if (fputc(clr_ptr->r, fp) == EOF) {
+      return VPIC_IO_ERROR;
+    }
+
+    if (fputc(clr_ptr->g, fp) == EOF) {
+      return VPIC_IO_ERROR;
+    }
+
+    if (fputc(clr_ptr->b, fp) == EOF) {
+      return VPIC_IO_ERROR;
+    }
+  }
+
+  fclose(fp);
+  return VPIC_OK;
+}
+
+voxelpicEnum voxelpicPointCloudLoad(const char *path,
+                                    voxelpicPointCloud *cloud) {
+  FILE *fp = fopen(path, "r");
+  if (fp == NULL) {
+    return VPIC_IO_ERROR;
+  }
+
+  if (cloud == NULL) {
+    return VPIC_BAD_POINTER;
+  }
+
+  size_t size;
+  if (fread(&size, sizeof(size), 1, fp) < 1) {
+    return VPIC_IO_ERROR;
+  }
+
+  if (size > cloud->capacity) {
+    cloud_grow(cloud, size);
+  }
+
+  cloud->size = 0;
+  Vec *pos_ptr = cloud->positions;
+  Color *clr_ptr = cloud->colors;
+  for (size_t i = 0; i < size; ++i, ++pos_ptr, ++clr_ptr) {
+    pos_ptr->w = 1;
+    clr_ptr->a = 255;
+
+    if (fread(pos_ptr, sizeof(pos_ptr->x), 3, fp) < 3) {
+      return VPIC_IO_ERROR;
+    }
+
+    if (fread(clr_ptr, sizeof(clr_ptr->r), 3, fp) < 3) {
+      return VPIC_IO_ERROR;
+    }
   }
 
   fclose(fp);

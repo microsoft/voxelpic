@@ -9,6 +9,16 @@ TODO
 - Add Python wrapper
 
 
+    colors = np.concatenate(colors)
+    positions = np.concatenate(positions)
+
+    cloud_path = os.path.join(dataset_dir, "cloud.dat")
+    with open(cloud_path, "wb") as file:
+        file.write(struct.pack("i", len(positions)))
+        for p, c in zip(positions, colors):
+            file.write(struct.pack("fffBBB", *p, *c))
+
+
 > **Trademarks** This project may contain trademarks or logos for projects, products, or services.
 > Authorized use of Microsoft trademarks or logos is subject to and must follow Microsoft’s
 > Trademark & Brand Guidelines. Use of Microsoft trademarks or logos in modified versions of this

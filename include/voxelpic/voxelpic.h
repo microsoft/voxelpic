@@ -79,6 +79,10 @@ VPIC_API(int) voxelpicVec3Compare(voxelpicVec4 *lhs, voxelpicVec4 *rhs);
 
 VPIC_API(voxelpicPointCloud) * voxelpicPointCloudNew(size_t capacity);
 VPIC_API(void) voxelpicPointCloudFree(voxelpicPointCloud *cloud);
+VPIC_API(voxelpicEnum)
+voxelpicPointCloudSave(const voxelpicPointCloud *level, const char *path);
+VPIC_API(voxelpicEnum)
+voxelpicPointCloudLoad(const char *path, voxelpicPointCloud *level);
 
 VPIC_API(voxelpicOcTree *)
 voxelpicOcTreeNew(size_t min_level, size_t max_level);
