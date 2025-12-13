@@ -209,4 +209,5 @@ __marimo__/
 # Misc
 .vscode
 test/*.html
+tools/*.html
 build*

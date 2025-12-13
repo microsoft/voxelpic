@@ -44,6 +44,10 @@ def main():
     points_mesh.add_sphere(sp.Colors.White, sp.Transforms.scale(0.01))
     points_mesh.enable_instancing(cloud.positions, colors=cloud.colors)
 
+    bounds_mesh = scene.create_mesh("bounds", layer_id="bounds")
+    bounds_mesh.add_cube(sp.Colors.White, sp.Transforms.scale(2),
+                         fill_triangles=False, add_wireframe=True)
+
     canvas = scene.create_canvas_3d(width=800, height=800)
     canvas.create_frame(meshes=[points_mesh])
 

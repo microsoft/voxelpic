@@ -783,7 +783,7 @@ voxelpicEnum voxelpicLevelEncode(const voxelpicLevel *level_opaque,
     assert(j >= 0 && j < side);
     assert(k >= k_min && k < k_max);
 
-    const size_t row = j;
+    const size_t row = side - j - 1;
 
     Color *depth_ptr = image->pixels + row * scan;
     Color *color_ptr = image->pixels + (row + side) * scan;
@@ -1081,6 +1081,7 @@ voxelpicEnum voxelpicLevelDecode(const voxelpicImage *image,
     const Color *x_color1_ptr = z_color0_ptr + wide;
     const Color *z_depth1_ptr = x_depth1_ptr + wide;
     const Color *z_color1_ptr = x_color1_ptr + wide;
+    const voxelpicInt j = side - r - 1;
     for (size_t c = 0; c < wide; ++c, ++x_depth0_ptr, ++x_color0_ptr,
                 ++z_depth0_ptr, ++z_color0_ptr, ++x_depth1_ptr, ++x_color1_ptr,
                 ++z_depth1_ptr, ++z_color1_ptr) {
@@ -1091,28 +1092,28 @@ voxelpicEnum voxelpicLevelDecode(const voxelpicImage *image,
       color_to_value(*z_depth1_ptr, k_min, k_range, &k1);
 
       if (i0 != EMPTY) {
-        ret = level_append(level, i0, r, c + x_left, *x_color0_ptr);
+        ret = level_append(level, i0, j, c + x_left, *x_color0_ptr);
         if (ret) {
           return ret;
         }
       }
 
       if (k0 != EMPTY) {
-        ret = level_append(level, c + z_left, r, k0, *z_color0_ptr);
+        ret = level_append(level, c + z_left, j, k0, *z_color0_ptr);
         if (ret) {
           return ret;
         }
       }
 
       if (i1 != EMPTY) {
-        ret = level_append(level, i1, r, c + x_left, *x_color1_ptr);
+        ret = level_append(level, i1, j, c + x_left, *x_color1_ptr);
         if (ret) {
           return ret;
         }
       }
 
       if (k1 != EMPTY) {
-        ret = level_append(level, c + z_left, r, k1, *z_color1_ptr);
+        ret = level_append(level, c + z_left, j, k1, *z_color1_ptr);
         if (ret) {
           return ret;
         }
