@@ -98,8 +98,10 @@ voxelpicOcTreeLevel(const voxelpicOcTree *octree, size_t index,
 
 VPIC_API(voxelpicLevel *) voxelpicLevelNew(size_t capacity);
 VPIC_API(void) voxelpicLevelFree(voxelpicLevel *level);
-VPIC_API(voxelpicEnum)
-voxelpicLevelSize(const voxelpicLevel *level, size_t *num_voxels);
+VPIC_API(size_t)
+voxelpicLevelSize(const voxelpicLevel *level);
+VPIC_API(size_t)
+voxelpicLevelDepth(const voxelpicLevel *level);
 VPIC_API(voxelpicEnum)
 voxelpicLevelToCloud(const voxelpicLevel *level, voxelpicPointCloud *cloud);
 VPIC_API(voxelpicEnum)

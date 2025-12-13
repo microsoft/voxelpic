@@ -40,7 +40,7 @@ typedef struct voxel_s {
 } Voxel;
 
 typedef struct level_s {
-  size_t level;
+  size_t depth;
   int_least16_t side;
   size_t capacity;
   size_t size;
@@ -332,7 +332,7 @@ voxelpicEnum voxelpicOcTreeBuild(voxelpicOcTree *octree_opaque,
        ++level, scale *= 0.5f, side *= 2) {
     if (level >= octree->min_level) {
       Level *level_ptr = octree->levels + level - octree->min_level;
-      level_ptr->level = level;
+      level_ptr->depth = level;
       level_ptr->side = side;
       ret = build_level(level_ptr, voxels, cloud_size);
       if (ret) {
@@ -410,11 +410,14 @@ voxelpicEnum voxelpicOcTreeLevel(const voxelpicOcTree *octree_opaque,
   return VPIC_OK;
 }
 
-voxelpicEnum voxelpicOcTreeLevelSize(const voxelpicLevel *level_opaque,
-                                     size_t *num_voxels) {
+size_t voxelpicLevelSize(const voxelpicLevel *level_opaque) {
   const Level *level = (const Level *)level_opaque;
-  *num_voxels = level->size;
-  return VPIC_OK;
+  return level->size;
+}
+
+size_t voxelpicLevelDepth(const voxelpicLevel *level_opaque) {
+  const Level *level = (const Level *)level_opaque;
+  return level->depth;
 }
 
 voxelpicEnum voxelpicLevelToCloud(const voxelpicLevel *level_opaque,
@@ -652,11 +655,11 @@ const size_t BB_RESOLUTION = 128;
 voxelpicEnum voxelpicLevelImageSize(const voxelpicLevel *level_opaque,
                                     size_t *width, size_t *height) {
   Level *level = (Level *)level_opaque;
-  if (level->level < 6) {
+  if (level->depth < 6) {
     return VPIC_INVALID_LEVEL;
   }
 
-  size_t scale = 1 << (level->level - 6);
+  size_t scale = 1 << (level->depth - 6);
   *height = ((135 * PIXELS_PER_BLOCK) * scale);
   *width = (16 * *height) / 9;
   return VPIC_OK;
@@ -724,7 +727,7 @@ static inline void center(uint_least32_t min, uint_least32_t range, size_t size,
 voxelpicEnum voxelpicLevelEncode(const voxelpicLevel *level_opaque,
                                  voxelpicImage *image) {
   const Level *level = (const Level *)level_opaque;
-  const size_t side = 1 << level->level;
+  const size_t side = 1 << level->depth;
   const size_t wide = (image->width / PIXELS_PER_BLOCK) / 4;
   const Voxel *voxel_ptr = level->voxels;
 
@@ -915,7 +918,7 @@ voxelpicEnum level_grow(Level *level, size_t new_capacity) {
   return VPIC_OK;
 }
 
-size_t get_level(const voxelpicImage *image) {
+size_t get_depth(const voxelpicImage *image) {
   if (image->width == 480) {
     return 7;
   }
@@ -976,7 +979,7 @@ voxelpicLevel *voxelpicLevelNew(size_t capacity) {
   level->size = 0;
   level->capacity = capacity;
   level->voxels = NULL;
-  level->level = 0;
+  level->depth = 0;
   level->side = 1;
   level->by_ref = false;
   if (capacity == 0) {
@@ -1037,19 +1040,19 @@ voxelpicEnum voxelpicLevelDecode(const voxelpicImage *image,
                                  voxelpicLevel *level_opaque) {
   voxelpicEnum ret = VPIC_OK;
   Level *level = (Level *)level_opaque;
-  const size_t level_index = get_level(image);
-  if (level_index == VPIC_INVALID_LEVEL) {
-    return level_index;
+  const size_t depth = get_depth(image);
+  if (depth == VPIC_INVALID_LEVEL) {
+    return depth;
   }
 
-  level->level = level_index;
-  const size_t side = level->side = 1 << level_index;
+  level->depth = depth;
+  const size_t side = level->side = 1 << depth;
   const size_t wide = image->width / 4;
   const size_t scan = image->width;
 
   level->size = 0;
   if (level->capacity == 0) {
-    level_grow(level, 1024 << level_index);
+    level_grow(level, 1024 << depth);
   }
 
   uint_least32_t i_min_out, i_max, k_min_out, k_max;
@@ -1149,7 +1152,7 @@ voxelpicEnum voxelpicLevelSave(const voxelpicLevel *level_opaque,
     return VPIC_IO_ERROR;
   }
 
-  int_least32_t value = (int_least32_t)level->level;
+  int_least32_t value = (int_least32_t)level->depth;
 
   if (fwrite(&value, sizeof(value), 1, fp) < 1) {
     goto file_error;
@@ -1212,7 +1215,7 @@ voxelpicEnum voxelpicLevelLoad(const char *path, voxelpicLevel *level_opaque) {
     goto file_error;
   }
 
-  level->level = (size_t)value;
+  level->depth = (size_t)value;
 
   if (fread(&value, sizeof(value), 1, fp) < 1) {
     goto file_error;

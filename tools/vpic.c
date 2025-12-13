@@ -338,6 +338,8 @@ int main(int argc, char *argv[]) {
       goto error;
     }
 
+    printf("Building an OcTree to depth %zu from %zu points...", config.depth, cloud->size);
+
     octree = voxelpicOcTreeNew(config.depth, config.depth);
     if (octree == NULL) {
       rc = VPIC_ERROR;
@@ -349,17 +351,23 @@ int main(int argc, char *argv[]) {
       goto error;
     }
 
+    printf("done.\n");
+
     rc = voxelpicOcTreeLevel(octree, config.depth, &voxels);
 
     if (rc) {
       goto error;
     }
 
+    printf("Saving %zu voxels to %s...", voxelpicLevelSize(voxels), config.voxels_path);
+
     rc = voxelpicLevelSave(voxels, config.voxels_path);
 
     if (rc) {
       goto error;
     }
+
+    printf("done.\n");
 
     goto cleanup;
   }
@@ -377,6 +385,8 @@ int main(int argc, char *argv[]) {
       goto usage;
     }
 
+    printf("Loading voxels from %s...", config.voxels_path);
+
     voxels = voxelpicLevelNew(0);
     if (voxels == NULL) {
       rc = VPIC_OUT_OF_MEMORY;
@@ -389,6 +399,8 @@ int main(int argc, char *argv[]) {
       goto error;
     }
 
+    printf("done\n");
+
     size_t width, height;
     rc = voxelpicLevelImageSize(voxels, &width, &height);
     if (rc) {
@@ -400,6 +412,8 @@ int main(int argc, char *argv[]) {
       rc = VPIC_OUT_OF_MEMORY;
       goto error;
     }
+
+    printf("Encoding %zu voxels at level %zu to %s...", voxelpicLevelSize(voxels), voxelpicLevelDepth(voxels), config.image_path);
 
     rc = voxelpicLevelEncode(voxels, image);
 
@@ -437,6 +451,8 @@ int main(int argc, char *argv[]) {
       goto usage;
     }
 
+    printf("done.\n");
+
     goto cleanup;
   }
 
@@ -452,6 +468,8 @@ int main(int argc, char *argv[]) {
       err = EXIT_FAILURE;
       goto usage;
     }
+
+    printf("Decoding voxels from %s...", config.image_path);
 
     if (ends_with(config.image_path, ".ppm")) {
       rc = ppm_read(config.image_path, &image);
@@ -491,15 +509,21 @@ int main(int argc, char *argv[]) {
 
     rc = voxelpicLevelDecode(image, voxels);
 
+    printf("done\n");
+
     if (rc) {
       goto error;
     }
+
+    printf("Saving %zu voxels to %s...", voxelpicLevelSize(voxels), config.voxels_path);
 
     rc = voxelpicLevelSave(voxels, config.voxels_path);
 
     if (rc) {
       goto error;
     }
+
+    printf("done.\n");
 
     goto cleanup;
   }
@@ -533,6 +557,8 @@ cleanup:
     voxelpicImageFree(image);
     image = NULL;
   }
+
+  printf("\n");
 
   return rc;
 }
