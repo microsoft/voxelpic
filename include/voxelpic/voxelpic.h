@@ -1,6 +1,8 @@
 #ifndef _VOXELPIC_H_
 #define _VOXELPIC_H_
 
+#include "version.h"
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -44,57 +46,91 @@ typedef void voxelpicLevel;
 typedef uint_least32_t voxelpicEnum;
 
 #define VPIC_OK 0
-#define VPIC_ERROR 1
-#define VPIC_INVALID_LEVEL 2
-#define VPIC_BAD_POINTER 3
-#define VPIC_TOO_SMALL 4
-#define VPIC_OUT_OF_MEMORY 5
-#define VPIC_OUT_OF_RANGE 6
+#define VPIC_ERROR 1001
+#define VPIC_INVALID_LEVEL 1002
+#define VPIC_BAD_POINTER 1003
+#define VPIC_TOO_SMALL 1004
+#define VPIC_OUT_OF_MEMORY 1005
+#define VPIC_OUT_OF_RANGE 1006
+#define VPIC_IO_ERROR 1007
+#define VPIC_UNINITIALIZED 1008
 
-int voxelpicVec4Compare(voxelpicVec4 *lhs, voxelpicVec4 *rhs);
-int voxelpicVec3Compare(voxelpicVec4 *lhs, voxelpicVec4 *rhs);
+#define VPIC_BUILD_INFO                                                        \
+  (VOXELPIC_VERSION " (" VOXELPIC_BUILD_NAME ", " VOXELPIC_BUILD_DATE          \
+                    ") " VOXELPIC_BUILD_TOOLCHAIN " on " VOXELPIC_PLATFORM)
 
-voxelpicPointCloud *voxelpicPointCloudNew(size_t capacity);
-void voxelpicPointCloudFree(voxelpicPointCloud *cloud);
+#if defined(_WIN32) && defined(VOXELPIC_SHARED)
+/// @brief Macro for exporting functions from a DLL on Windows
+#define VPIC_API(x) __declspec(dllexport) x __cdecl
+#else
+/// @brief Macro for exporting functions from a shared library on other
+/// platforms
+#define VPIC_API(x) x
+#endif
 
-voxelpicOcTree *voxelpicOcTreeNew(size_t min_level, size_t max_level);
-voxelpicEnum voxelpicOcTreeBuild(voxelpicOcTree *,
-                                 const voxelpicPointCloud *point_cloud);
-void voxelpicOcTreeFree(voxelpicOcTree *octree);
-size_t voxelpicOcTreeMinLevel(const voxelpicOcTree *octree);
-size_t voxelpicOcTreeMaxLevel(const voxelpicOcTree *octree);
-voxelpicEnum voxelpicOcTreeLevel(const voxelpicOcTree *octree, size_t index,
-                                 voxelpicLevel **level);
+#ifdef __cplusplus
+extern "C" {
+#endif
+VPIC_API(int) voxelpicVec4Compare(voxelpicVec4 *lhs, voxelpicVec4 *rhs);
+VPIC_API(int) voxelpicVec3Compare(voxelpicVec4 *lhs, voxelpicVec4 *rhs);
 
-voxelpicLevel *voxelpicLevelNew(size_t capacity);
-void voxelpicLevelFree(voxelpicLevel *level);
-voxelpicEnum voxelpicLevelSize(const voxelpicLevel *level, size_t *num_voxels);
-voxelpicEnum voxelpicLevelToCloud(const voxelpicLevel *level,
-                                  voxelpicPointCloud *cloud);
-voxelpicEnum voxelpicLevelEncode(const voxelpicLevel *level,
-                                 voxelpicImage *image);
-voxelpicEnum voxelpicLevelDecode(const voxelpicImage *image,
-                                 voxelpicLevel *level);
-voxelpicEnum voxelpicLevelImageSize(size_t level, size_t *width,
-                                    size_t *height);
-voxelpicEnum voxelpicLevelSave(const voxelpicLevel *level, FILE *fp);
-voxelpicEnum voxelpicLevelLoad(FILE *fp, voxelpicLevel *level);
+VPIC_API(voxelpicPointCloud *) voxelpicPointCloudNew(size_t capacity);
+VPIC_API(void) voxelpicPointCloudFree(voxelpicPointCloud *cloud);
+VPIC_API(voxelpicEnum)
+voxelpicPointCloudSave(const voxelpicPointCloud *cloud, const char *path);
+VPIC_API(voxelpicEnum)
+voxelpicPointCloudLoad(const char *path, voxelpicPointCloud *cloud);
 
-voxelpicImage *voxelpicImageNew(size_t width, size_t height);
-void voxelpicImageFree(voxelpicImage *image);
+VPIC_API(voxelpicOcTree *)
+voxelpicOcTreeNew(size_t min_level, size_t max_level);
+VPIC_API(voxelpicEnum)
+voxelpicOcTreeBuild(voxelpicOcTree *, const voxelpicPointCloud *point_cloud);
+VPIC_API(void) voxelpicOcTreeFree(voxelpicOcTree *octree);
+VPIC_API(size_t) voxelpicOcTreeMinLevel(const voxelpicOcTree *octree);
+VPIC_API(size_t) voxelpicOcTreeMaxLevel(const voxelpicOcTree *octree);
+VPIC_API(voxelpicEnum)
+voxelpicOcTreeLevel(const voxelpicOcTree *octree, size_t index,
+                    voxelpicLevel **level);
 
-const char *voxelpicError(voxelpicEnum errorCode);
+VPIC_API(voxelpicLevel *) voxelpicLevelNew(size_t capacity);
+VPIC_API(void) voxelpicLevelFree(voxelpicLevel *level);
+VPIC_API(size_t)
+voxelpicLevelSize(const voxelpicLevel *level);
+VPIC_API(size_t)
+voxelpicLevelDepth(const voxelpicLevel *level);
+VPIC_API(voxelpicEnum)
+voxelpicLevelToCloud(const voxelpicLevel *level, voxelpicPointCloud *cloud);
+VPIC_API(voxelpicEnum)
+voxelpicLevelEncode(const voxelpicLevel *level, voxelpicImage *image);
+VPIC_API(voxelpicEnum)
+voxelpicLevelDecode(const voxelpicImage *image, voxelpicLevel *level);
+VPIC_API(voxelpicEnum)
+voxelpicLevelImageSize(const voxelpicLevel *image, size_t *width,
+                       size_t *height);
+VPIC_API(voxelpicEnum)
+voxelpicLevelSave(const voxelpicLevel *level, const char *path);
+VPIC_API(voxelpicEnum)
+voxelpicLevelLoad(const char *path, voxelpicLevel *level);
+
+VPIC_API(voxelpicImage *) voxelpicImageNew(size_t width, size_t height);
+VPIC_API(void) voxelpicImageFree(voxelpicImage *image);
+
+VPIC_API(const char *) voxelpicError(voxelpicEnum errorCode);
 
 #define VPIC_MAX_ENCODE_VALUE 1273
 
 typedef uint_least32_t voxelpicInt;
 
-voxelpicEnum voxelpicValueToColor(const voxelpicInt *values, voxelpicInt *min,
-                                  voxelpicInt *max, voxelpicColor *colors,
-                                  size_t count);
+VPIC_API(voxelpicEnum)
+voxelpicValueToColor(const voxelpicInt *values, voxelpicInt *min,
+                     voxelpicInt *max, voxelpicColor *colors, size_t count);
 
-voxelpicEnum voxelpicColorToValue(const voxelpicColor *colors, voxelpicInt min,
-                                  voxelpicInt max, voxelpicInt *values,
-                                  size_t count);
+VPIC_API(voxelpicEnum)
+voxelpicColorToValue(const voxelpicColor *colors, voxelpicInt min,
+                     voxelpicInt max, voxelpicInt *values, size_t count);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

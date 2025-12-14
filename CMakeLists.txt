@@ -21,13 +21,45 @@ message("Configure VOXELPIC_VERSION at ${VOXELPIC_VERSION}")
 
 project( voxelpic VERSION ${VOXELPIC_VERSION} LANGUAGES C)
 
+find_package(Git REQUIRED)
+
+execute_process(
+  COMMAND git log -1 --format=%H
+  WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}
+  OUTPUT_VARIABLE VOXELPIC_GIT_HASH
+  OUTPUT_STRIP_TRAILING_WHITESPACE
+  )
+
+execute_process(
+  COMMAND git rev-parse --abbrev-ref HEAD
+  WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}
+  OUTPUT_VARIABLE VOXELPIC_GIT_BRANCH
+  OUTPUT_STRIP_TRAILING_WHITESPACE
+)
+
+execute_process(
+  COMMAND git log -1 --format=%h
+  WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}
+  OUTPUT_VARIABLE VOXELPIC_GIT_SHORT_HASH
+  OUTPUT_STRIP_TRAILING_WHITESPACE
+  )
+
+execute_process(
+  COMMAND git log -1 --format=%aD
+  WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}
+  OUTPUT_VARIABLE VOXELPIC_BUILD_DATE
+  OUTPUT_STRIP_TRAILING_WHITESPACE
+  )
+
+set(VOXELPIC_BUILD_TOOLCHAIN "${CMAKE_C_COMPILER_ID} ${CMAKE_C_COMPILER_VERSION}")
+
+option(VOXELPIC_BUILD_TOOLS "Specifies whether to build the tools" OFF)
 option(VOXELPIC_BUILD_TESTS "Specifies whether to build the tests" OFF)
+option(VOXELPIC_BUILD_SHARED "Whether to build the voxelpic_shared library" OFF)
 set(VOXELPIC_SANITIZE "" CACHE STRING "Argument to pass to sanitize (disabled by default)")
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-
-find_package(PNG)
 
 find_program(CLANG_FORMAT NAMES clang-format-18 )
 
@@ -51,6 +83,10 @@ endif()
 
 add_subdirectory(src)
 
+if(VOXELPIC_BUILD_TOOLS)
+  add_subdirectory(tools)
+endif()
+
 if(VOXELPIC_BUILD_TESTS)
   enable_testing()
   add_subdirectory(test)
@@ -60,6 +96,10 @@ set(INSTALL_CONFIGDIR cmake)
 set(INSTALL_LIBDIR lib)
 set(INSTALL_INCLUDEDIR include)
 set(VOXELPIC_INSTALL_TARGETS voxelpic)
+
+if(VOXELPIC_BUILD_SHARED)
+  list(APPEND VOXELPIC_INSTALL_TARGETS voxelpic_shared)
+endif()
 
 install(TARGETS ${VOXELPIC_INSTALL_TARGETS}
   EXPORT ${PROJECT_NAME}_Targets

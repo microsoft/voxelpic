@@ -1,6 +1,7 @@
 #include "voxelpic.h"
 #include <assert.h>
 #include <complex.h>
+#include <errno.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -39,7 +40,7 @@ typedef struct voxel_s {
 } Voxel;
 
 typedef struct level_s {
-  size_t level;
+  size_t depth;
   int_least16_t side;
   size_t capacity;
   size_t size;
@@ -108,29 +109,55 @@ int voxelpicVec3Compare(voxelpicVec4 *lhs, voxelpicVec4 *rhs) {
   return 0;
 }
 
-voxelpicPointCloud *voxelpicPointCloudNew(size_t size) {
+voxelpicEnum cloud_grow(voxelpicPointCloud *cloud, size_t new_capacity) {
+  Vec *positions = alloc_simd_vector(new_capacity * sizeof(Vec));
+  if (positions == NULL) {
+    return VPIC_OUT_OF_MEMORY;
+  }
+
+  Color *colors = alloc_simd_vector(new_capacity * sizeof(Color));
+  if (colors == NULL) {
+    aligned_free(positions);
+    return VPIC_OUT_OF_MEMORY;
+  }
+
+  if (cloud->capacity == 0) {
+    assert(cloud->positions == NULL);
+    assert(cloud->colors == NULL);
+    cloud->positions = positions;
+    cloud->colors = colors;
+    cloud->capacity = new_capacity;
+    cloud->size = 0;
+    return VPIC_OK;
+  }
+
+  memcpy((void *)positions, (void *)cloud->positions,
+         cloud->size * sizeof(Vec));
+  memcpy((void *)colors, (void *)cloud->colors, cloud->size * sizeof(Color));
+  aligned_free(cloud->positions);
+  aligned_free(cloud->colors);
+  cloud->positions = positions;
+  cloud->colors = colors;
+  cloud->capacity = new_capacity;
+
+  return VPIC_OK;
+}
+
+voxelpicPointCloud *voxelpicPointCloudNew(size_t capacity) {
   voxelpicPointCloud *cloud = malloc(sizeof(voxelpicPointCloud));
   if (cloud == NULL) {
     return NULL;
   }
 
-  cloud->capacity = size;
+  cloud->capacity = capacity;
   cloud->size = 0;
-  if (size == 0) {
-    cloud->positions = NULL;
-    cloud->colors = NULL;
+  cloud->positions = NULL;
+  cloud->colors = NULL;
+  if (capacity == 0) {
     return cloud;
   }
 
-  cloud->positions = (Vec *)alloc_simd_vector(size * sizeof(Vec));
-  if (cloud->positions == NULL) {
-    free(cloud);
-    return NULL;
-  }
-
-  cloud->colors = (Color *)alloc_simd_vector(size * sizeof(Color));
-  if (cloud->colors == NULL) {
-    free(cloud->positions);
+  if (cloud_grow(cloud, capacity)) {
     free(cloud);
     return NULL;
   }
@@ -243,12 +270,7 @@ voxelpicOcTree *voxelpicOcTreeNew(size_t min_level, size_t max_level) {
   octree->min_level = min_level;
   octree->max_level = max_level;
   octree->num_levels = max_level - min_level + 1;
-  octree->levels = malloc(sizeof(Level) * octree->num_levels);
-  if (octree->levels == NULL) {
-    free(octree);
-    return NULL;
-  }
-
+  octree->levels = NULL;
   octree->bounds.min = BOUNDS_MIN;
   octree->bounds.max = BOUNDS_MAX;
   return octree;
@@ -260,6 +282,14 @@ voxelpicEnum voxelpicOcTreeBuild(voxelpicOcTree *octree_opaque,
   size_t cloud_size = point_cloud->size;
   size_t cloud_bytes = sizeof(Vec) * cloud_size;
   voxelpicEnum ret = VPIC_OK;
+
+  if (point_cloud == NULL) {
+    return VPIC_BAD_POINTER;
+  }
+
+  if (point_cloud->size == 0) {
+    return VPIC_UNINITIALIZED;
+  }
 
   Vec *positions = alloc_simd_vector(cloud_bytes);
   Voxel *voxels = NULL;
@@ -290,13 +320,19 @@ voxelpicEnum voxelpicOcTreeBuild(voxelpicOcTree *octree_opaque,
     voxel_ptr->center = VEC_ZERO;
   }
 
+  octree->levels = malloc(sizeof(Level) * octree->num_levels);
+  if (octree->levels == NULL) {
+    free(octree);
+    return VPIC_OUT_OF_MEMORY;
+  }
+
   float scale = 0.5f;
   int_least16_t side = 1;
   for (size_t level = 0; level < octree->max_level + 1;
        ++level, scale *= 0.5f, side *= 2) {
     if (level >= octree->min_level) {
       Level *level_ptr = octree->levels + level - octree->min_level;
-      level_ptr->level = level;
+      level_ptr->depth = level;
       level_ptr->side = side;
       ret = build_level(level_ptr, voxels, cloud_size);
       if (ret) {
@@ -357,6 +393,10 @@ size_t voxelpicOcTreeMaxLevel(const voxelpicOcTree *octree_opaque) {
 voxelpicEnum voxelpicOcTreeLevel(const voxelpicOcTree *octree_opaque,
                                  size_t index, voxelpicLevel **level) {
   OcTree *octree = (OcTree *)octree_opaque;
+  if (octree->levels == NULL) {
+    return VPIC_UNINITIALIZED;
+  }
+
   if (index < octree->min_level) {
     return VPIC_INVALID_LEVEL;
   }
@@ -370,11 +410,14 @@ voxelpicEnum voxelpicOcTreeLevel(const voxelpicOcTree *octree_opaque,
   return VPIC_OK;
 }
 
-voxelpicEnum voxelpicOcTreeLevelSize(const voxelpicLevel *level_opaque,
-                                     size_t *num_voxels) {
+size_t voxelpicLevelSize(const voxelpicLevel *level_opaque) {
   const Level *level = (const Level *)level_opaque;
-  *num_voxels = level->size;
-  return VPIC_OK;
+  return level->size;
+}
+
+size_t voxelpicLevelDepth(const voxelpicLevel *level_opaque) {
+  const Level *level = (const Level *)level_opaque;
+  return level->depth;
 }
 
 voxelpicEnum voxelpicLevelToCloud(const voxelpicLevel *level_opaque,
@@ -433,6 +476,7 @@ const char *voxelpicError(voxelpicEnum errorCode) {
     return "OK";
 
   case VPIC_ERROR:
+
     return "Unspecified error";
 
   case VPIC_TOO_SMALL:
@@ -446,6 +490,15 @@ const char *voxelpicError(voxelpicEnum errorCode) {
 
   case VPIC_OUT_OF_MEMORY:
     return "Out of memory";
+
+  case VPIC_OUT_OF_RANGE:
+    return "Out of range";
+
+  case VPIC_UNINITIALIZED:
+    return "Not initialized";
+
+  case VPIC_IO_ERROR:
+    return "I/O error";
   }
 
   return "Invalid error code";
@@ -466,6 +519,7 @@ static inline void value_to_color(uint_least32_t value, uint_least32_t min,
   const uint_least32_t d_normal =
       (value - min) * ENC_RANGE / range + ENC_MIN + rem;
 
+  color->a = 255;
   if (d_normal <= 255) {
     color->r = 255;
     color->g = (uint_least8_t)d_normal;
@@ -500,7 +554,7 @@ const uint_least32_t EMPTY = 0xFFFFFFFF;
 
 static inline void color_to_value(Color color, uint_least32_t min,
                                   uint_least32_t range, voxelpicInt *value) {
-  if (color.value == 0) {
+  if (!(color.r != 0 || color.g != 0 || color.b != 0)) {
     *value = EMPTY;
     return;
   }
@@ -599,13 +653,14 @@ voxelpicEnum voxelpicColorToValue(const voxelpicColor *colors, voxelpicInt min,
 const size_t PIXELS_PER_BLOCK = 1;
 const size_t BB_RESOLUTION = 128;
 
-voxelpicEnum voxelpicLevelImageSize(size_t level, size_t *width,
-                                    size_t *height) {
-  if (level < 6) {
+voxelpicEnum voxelpicLevelImageSize(const voxelpicLevel *level_opaque,
+                                    size_t *width, size_t *height) {
+  Level *level = (Level *)level_opaque;
+  if (level->depth < 6) {
     return VPIC_INVALID_LEVEL;
   }
 
-  size_t scale = 1 << (level - 6);
+  size_t scale = 1 << (level->depth - 6);
   *height = ((135 * PIXELS_PER_BLOCK) * scale);
   *width = (16 * *height) / 9;
   return VPIC_OK;
@@ -673,7 +728,7 @@ static inline void center(uint_least32_t min, uint_least32_t range, size_t size,
 voxelpicEnum voxelpicLevelEncode(const voxelpicLevel *level_opaque,
                                  voxelpicImage *image) {
   const Level *level = (const Level *)level_opaque;
-  const size_t side = 1 << level->level;
+  const size_t side = 1 << level->depth;
   const size_t wide = (image->width / PIXELS_PER_BLOCK) / 4;
   const Voxel *voxel_ptr = level->voxels;
 
@@ -729,7 +784,7 @@ voxelpicEnum voxelpicLevelEncode(const voxelpicLevel *level_opaque,
     assert(j >= 0 && j < side);
     assert(k >= k_min && k < k_max);
 
-    const size_t row = j;
+    const size_t row = side - j - 1;
 
     Color *depth_ptr = image->pixels + row * scan;
     Color *color_ptr = image->pixels + (row + side) * scan;
@@ -864,7 +919,7 @@ voxelpicEnum level_grow(Level *level, size_t new_capacity) {
   return VPIC_OK;
 }
 
-size_t get_level(const voxelpicImage *image) {
+size_t get_depth(const voxelpicImage *image) {
   if (image->width == 480) {
     return 7;
   }
@@ -925,7 +980,7 @@ voxelpicLevel *voxelpicLevelNew(size_t capacity) {
   level->size = 0;
   level->capacity = capacity;
   level->voxels = NULL;
-  level->level = 0;
+  level->depth = 0;
   level->side = 1;
   level->by_ref = false;
   if (capacity == 0) {
@@ -944,7 +999,7 @@ voxelpicLevel *voxelpicLevelNew(size_t capacity) {
 void voxelpicLevelFree(voxelpicLevel *level_opaque) {
   Level *level = (Level *)level_opaque;
   if (level->by_ref) {
-    perror("Attempt to free OcTree owned level object");
+    printf("Attempt to free OcTree owned level object");
     return;
   }
 
@@ -986,19 +1041,19 @@ voxelpicEnum voxelpicLevelDecode(const voxelpicImage *image,
                                  voxelpicLevel *level_opaque) {
   voxelpicEnum ret = VPIC_OK;
   Level *level = (Level *)level_opaque;
-  const size_t level_index = get_level(image);
-  if (level_index == VPIC_INVALID_LEVEL) {
-    return level_index;
+  const size_t depth = get_depth(image);
+  if (depth == VPIC_INVALID_LEVEL) {
+    return depth;
   }
 
-  level->level = level_index;
-  const size_t side = level->side = 1 << level_index;
+  level->depth = depth;
+  const size_t side = level->side = 1 << depth;
   const size_t wide = image->width / 4;
   const size_t scan = image->width;
 
   level->size = 0;
   if (level->capacity == 0) {
-    level_grow(level, 1024 << level_index);
+    level_grow(level, 1024 << depth);
   }
 
   uint_least32_t i_min_out, i_max, k_min_out, k_max;
@@ -1027,6 +1082,7 @@ voxelpicEnum voxelpicLevelDecode(const voxelpicImage *image,
     const Color *x_color1_ptr = z_color0_ptr + wide;
     const Color *z_depth1_ptr = x_depth1_ptr + wide;
     const Color *z_color1_ptr = x_color1_ptr + wide;
+    const voxelpicInt j = side - r - 1;
     for (size_t c = 0; c < wide; ++c, ++x_depth0_ptr, ++x_color0_ptr,
                 ++z_depth0_ptr, ++z_color0_ptr, ++x_depth1_ptr, ++x_color1_ptr,
                 ++z_depth1_ptr, ++z_color1_ptr) {
@@ -1037,28 +1093,28 @@ voxelpicEnum voxelpicLevelDecode(const voxelpicImage *image,
       color_to_value(*z_depth1_ptr, k_min, k_range, &k1);
 
       if (i0 != EMPTY) {
-        ret = level_append(level, i0, r, c + x_left, *x_color0_ptr);
+        ret = level_append(level, i0, j, c + x_left, *x_color0_ptr);
         if (ret) {
           return ret;
         }
       }
 
       if (k0 != EMPTY) {
-        ret = level_append(level, c + z_left, r, k0, *z_color0_ptr);
+        ret = level_append(level, c + z_left, j, k0, *z_color0_ptr);
         if (ret) {
           return ret;
         }
       }
 
       if (i1 != EMPTY) {
-        ret = level_append(level, i1, r, c + x_left, *x_color1_ptr);
+        ret = level_append(level, i1, j, c + x_left, *x_color1_ptr);
         if (ret) {
           return ret;
         }
       }
 
       if (k1 != EMPTY) {
-        ret = level_append(level, c + z_left, r, k1, *z_color1_ptr);
+        ret = level_append(level, c + z_left, j, k1, *z_color1_ptr);
         if (ret) {
           return ret;
         }
@@ -1081,4 +1137,229 @@ voxelpicEnum voxelpicLevelDecode(const voxelpicImage *image,
 
   level->size = write_ptr - level->voxels;
   return ret;
+}
+
+voxelpicEnum voxelpicLevelSave(const voxelpicLevel *level_opaque,
+                               const char *path) {
+  if (level_opaque == NULL) {
+    return VPIC_BAD_POINTER;
+  }
+
+  voxelpicEnum rc = VPIC_OK;
+
+  const Level *level = (const Level *)level_opaque;
+  FILE *fp = fopen(path, "wb");
+  if (fp == NULL) {
+    perror("Error opening level file for writing");
+    return VPIC_IO_ERROR;
+  }
+
+  int_least32_t value = (int_least32_t)level->depth;
+
+  if (fwrite(&value, sizeof(value), 1, fp) < 1) {
+    goto file_error;
+  }
+
+  value = (int_least32_t)level->size;
+
+  if (fwrite(&value, sizeof(value), 1, fp) < 1) {
+    goto file_error;
+  }
+
+  const Voxel *voxel_ptr = level->voxels;
+  for (size_t i = 0; i < level->size; ++i, ++voxel_ptr) {
+    if (fwrite(&voxel_ptr->pos, sizeof(voxel_ptr->pos[0]), 3, fp) < 3) {
+      goto file_error;
+    }
+
+    if (fputc((uint_least8_t)voxel_ptr->color.r, fp) == EOF) {
+      goto file_error;
+    }
+
+    if (fputc((uint_least8_t)voxel_ptr->color.g, fp) == EOF) {
+      goto file_error;
+    }
+
+    if (fputc((uint_least8_t)voxel_ptr->color.b, fp) == EOF) {
+      goto file_error;
+    }
+  }
+
+  goto cleanup;
+
+file_error:
+  perror("Error writing to level file");
+  rc = VPIC_IO_ERROR;
+
+cleanup:
+  fclose(fp);
+  return rc;
+}
+
+voxelpicEnum voxelpicLevelLoad(const char *path, voxelpicLevel *level_opaque) {
+  FILE *fp = fopen(path, "rb");
+  if (fp == NULL) {
+    perror("Error opening level file for reading");
+    return VPIC_IO_ERROR;
+  }
+
+  voxelpicEnum rc = VPIC_OK;
+
+  if (level_opaque == NULL) {
+    return VPIC_BAD_POINTER;
+  }
+
+  Level *level = (Level *)level_opaque;
+
+  int_least32_t value;
+
+  if (fread(&value, sizeof(value), 1, fp) < 1) {
+    goto file_error;
+  }
+
+  level->depth = (size_t)value;
+  level->side = 1 << level->depth;
+
+  if (fread(&value, sizeof(value), 1, fp) < 1) {
+    goto file_error;
+  }
+
+  size_t size = (size_t)value;
+
+  if (size > level->capacity) {
+    level_grow(level, size);
+  }
+
+  level->size = 0;
+  for (size_t i = 0; i < size; ++i) {
+    uint_least16_t pos[3];
+    Color color = {{0, 0, 0, 255}};
+
+    if (fread(pos, sizeof(pos[0]), 3, fp) < 3) {
+      goto file_error;
+    }
+
+    if (fread(&color, sizeof(color.r), 3, fp) < 3) {
+      goto file_error;
+    }
+
+    level_append(level, pos[0], pos[1], pos[2], color);
+  }
+
+  goto cleanup;
+
+file_error:
+  perror("Error reading from level file");
+  rc = VPIC_IO_ERROR;
+
+cleanup:
+
+  fclose(fp);
+  return rc;
+}
+
+voxelpicEnum voxelpicPointCloudSave(const voxelpicPointCloud *cloud,
+                                    const char *path) {
+  if (cloud == NULL) {
+    return VPIC_BAD_POINTER;
+  }
+
+  voxelpicEnum rc = VPIC_OK;
+
+  FILE *fp = fopen(path, "wb");
+  if (fp == NULL) {
+    perror("Error opening cloud file for writing");
+    return VPIC_IO_ERROR;
+  }
+
+  int value = (int_least32_t)cloud->size;
+
+  if (fwrite(&value, sizeof(value), 1, fp) < 1) {
+    goto file_error;
+  }
+
+  const voxelpicVec4 *pos_ptr = cloud->positions;
+  const Color *clr_ptr = cloud->colors;
+  for (size_t i = 0; i < cloud->size; ++i, ++pos_ptr, ++clr_ptr) {
+    if (fwrite(pos_ptr, sizeof(pos_ptr->x), 3, fp) < 3) {
+      goto file_error;
+    }
+
+    if (fputc(clr_ptr->r, fp) == EOF) {
+      goto file_error;
+    }
+
+    if (fputc(clr_ptr->g, fp) == EOF) {
+      goto file_error;
+    }
+
+    if (fputc(clr_ptr->b, fp) == EOF) {
+      goto file_error;
+    }
+  }
+
+  goto cleanup;
+
+file_error:
+  perror("Error writing to cloud file");
+  rc = VPIC_IO_ERROR;
+
+cleanup:
+  fclose(fp);
+  return rc;
+}
+
+voxelpicEnum voxelpicPointCloudLoad(const char *path,
+                                    voxelpicPointCloud *cloud) {
+  FILE *fp = fopen(path, "rb");
+  if (fp == NULL) {
+    perror("Error opening cloud file for reading");
+    return VPIC_IO_ERROR;
+  }
+
+  voxelpicEnum rc = VPIC_OK;
+
+  if (cloud == NULL) {
+    return VPIC_BAD_POINTER;
+  }
+
+  int_least32_t value;
+  if (fread(&value, sizeof(value), 1, fp) < 1) {
+    goto file_error;
+  }
+
+  size_t size = (size_t)value;
+
+  if (size > cloud->capacity) {
+    voxelpicEnum err = cloud_grow(cloud, size);
+    if (err) {
+      return err;
+    }
+  }
+
+  cloud->size = size;
+  Vec *pos_ptr = cloud->positions;
+  Color *clr_ptr = cloud->colors;
+  for (size_t i = 0; i < size; ++i, ++pos_ptr, ++clr_ptr) {
+    pos_ptr->w = 1;
+    clr_ptr->a = 255;
+
+    if (fread(pos_ptr, sizeof(pos_ptr->x), 3, fp) < 3) {
+      goto file_error;
+    }
+
+    if (fread(clr_ptr, sizeof(clr_ptr->r), 3, fp) < 3) {
+      goto file_error;
+    }
+  }
+
+  goto cleanup;
+
+file_error:
+  perror("Error reading from cloud file");
+  rc = VPIC_IO_ERROR;
+
+cleanup:
+  fclose(fp);
+  return rc;
 }

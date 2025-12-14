@@ -1,4 +1,5 @@
 import argparse
+import struct
 from typing import NamedTuple
 
 import numpy as np
@@ -13,29 +14,38 @@ TestData = NamedTuple(
 
 
 def load_data(path: str):
-    with open(path) as file:
-        level = int(file.readline())
-        num_points = int(file.readline())
+    with open(path, "rb") as file:
+        struct_size = struct.calcsize("ii")
+        binary_data = file.read(struct_size)
+        level, num_points = struct.unpack("ii", binary_data)
         positions = []
         colors = []
-        for _ in range(num_points):
-            parts = file.readline().split()
-            positions.append([float(x) for x in parts[:3]])
-            colors.append([float(x) for x in parts[3:]])
+        struct_size = struct.calcsize("fffBBB")
+        binary_data = file.read(struct_size * num_points)
+        for i in range(num_points):
+            x, y, z, r, g, b = struct.unpack_from(
+                "fffBBB", binary_data, i * struct_size)
+            positions.append([x, y, z])
+            colors.append([r, g, b])
 
         cloud_in = PointCloud(np.array(positions, np.float32),
-                              np.array(colors, np.float32))
+                              np.array(colors, np.float32) / 255)
 
-        num_points = int(file.readline())
+        struct_size = struct.calcsize("i")
+        binary_data = file.read(struct_size)
+        num_points = struct.unpack("i", binary_data)[0]
+        struct_size = struct.calcsize("fffBBB")
+        binary_data = file.read(struct_size * num_points)
         positions = []
         colors = []
-        for _ in range(num_points):
-            parts = file.readline().split()
-            positions.append([float(x) for x in parts[:3]])
-            colors.append([float(x) for x in parts[3:]])
+        for i in range(num_points):
+            x, y, z, r, g, b = struct.unpack_from(
+                "fffBBB", binary_data, i * struct_size)
+            positions.append([x, y, z])
+            colors.append([r, g, b])
 
-        cloud_out = PointCloud(
-            np.array(positions, np.float32), np.array(colors, np.float32))
+        cloud_out = PointCloud(np.array(positions, np.float32),
+                               np.array(colors, np.float32) / 255)
         return TestData(level, cloud_in, cloud_out)
 
 

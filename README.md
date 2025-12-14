@@ -1,9 +1,8 @@
 # voxelpic
 
 TODO
-- Convert to use bytes for colors to make tests easier
-
-
+- Move all the explainer info over from the other README
+- Add Python wrapper
 
 > **Trademarks** This project may contain trademarks or logos for projects, products, or services.
 > Authorized use of Microsoft trademarks or logos is subject to and must follow Microsoft’s

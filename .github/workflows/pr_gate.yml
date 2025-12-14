@@ -118,10 +118,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Get dependencies
-        run: |
-          brew update && brew install ninja
-
       - name: CMake config
         run: cmake -B ${{github.workspace}}/build --preset release -G Ninja
 
@@ -139,10 +135,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Get dependencies
-        run: |
-          brew update && brew install ninja
 
       - name: CMake config
         run: cmake -B ${{github.workspace}}/build --preset release -G Ninja

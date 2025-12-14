@@ -5,25 +5,27 @@
 int read_test_file(const char *path, size_t *level, voxelpicPointCloud **input,
                    voxelpicPointCloud **expected) {
   FILE *fp;
+  int rc = 0;
 
-  fp = fopen(path, "r");
+  int_least32_t value;
+
+  fp = fopen(path, "rb");
   if (fp == NULL) {
-    perror("Invalid file path");
+    perror("Error opening test file");
     return 1;
   }
 
-  int ret = fscanf(fp, "%zu\n", level);
-  if (ret < 1) {
-    perror("Test file format error");
-    return 1;
+  if (fread(&value, sizeof(value), 1, fp) < 1) {
+    goto file_error;
   }
 
-  size_t num_positions = 0;
-  ret = fscanf(fp, "%zu\n", &num_positions);
-  if (ret < 1) {
-    perror("Test file format error");
-    return 1;
+  *level = (size_t)value;
+
+  if (fread(&value, sizeof(value), 1, fp) < 1) {
+    goto file_error;
   }
+
+  size_t num_positions = (size_t)value;
 
   voxelpicPointCloud *cloud = voxelpicPointCloudNew((size_t)num_positions);
   if (cloud == NULL) {
@@ -37,23 +39,20 @@ int read_test_file(const char *path, size_t *level, voxelpicPointCloud **input,
   for (size_t i = 0; i < num_positions; ++i, ++pos_ptr, ++clr_ptr) {
     pos_ptr->w = 1;
     clr_ptr->a = 255;
-    ret = fscanf(fp, "%f %f %f %hhu %hhu %hhu\n", &pos_ptr->x, &pos_ptr->y,
-                 &pos_ptr->z, &clr_ptr->r, &clr_ptr->g, &clr_ptr->b);
-    if (ret < 6) {
-      voxelpicPointCloudFree(*input);
-      *input = NULL;
-      perror("Test file format error");
-      return 1;
+    if (fread(pos_ptr, sizeof(pos_ptr->x), 3, fp) < 3) {
+      goto file_error;
+    }
+
+    if (fread(clr_ptr, sizeof(clr_ptr->r), 3, fp) < 3) {
+      goto file_error;
     }
   }
 
-  ret = fscanf(fp, "%zu\n", &num_positions);
-  if (ret < 1) {
-    voxelpicPointCloudFree(*input);
-    *input = NULL;
-    perror("Test file format error");
-    return 1;
+  if (fread(&value, sizeof(value), 1, fp) < 1) {
+    goto file_error;
   }
+
+  num_positions = (size_t)value;
 
   cloud = voxelpicPointCloudNew((size_t)num_positions);
   if (cloud == NULL) {
@@ -67,14 +66,59 @@ int read_test_file(const char *path, size_t *level, voxelpicPointCloud **input,
   for (size_t i = 0; i < num_positions; ++i, ++pos_ptr, ++clr_ptr) {
     pos_ptr->w = 1;
     clr_ptr->a = 255;
-    ret = fscanf(fp, "%f %f %f %hhu %hhu %hhu\n", &pos_ptr->x, &pos_ptr->y,
-                 &pos_ptr->z, &clr_ptr->r, &clr_ptr->g, &clr_ptr->b);
-    if (ret < 6) {
-      voxelpicPointCloudFree(*input);
-      *input = NULL;
-      voxelpicPointCloudFree(*expected);
-      *expected = NULL;
-      perror("Test file format error");
+    if (fread(pos_ptr, sizeof(pos_ptr->x), 3, fp) < 3) {
+      goto file_error;
+    }
+
+    if (fread(clr_ptr, sizeof(clr_ptr->r), 3, fp) < 3) {
+      goto file_error;
+    }
+  }
+
+  goto cleanup;
+
+file_error:
+  if (*input != NULL) {
+    voxelpicPointCloudFree(*input);
+    *input = NULL;
+  }
+
+  if (*expected != NULL) {
+    voxelpicPointCloudFree(*expected);
+    *expected = NULL;
+  }
+
+  perror("Error reading from test file");
+  rc = 1;
+
+cleanup:
+  fclose(fp);
+  return rc;
+}
+
+int compare_pointclouds(voxelpicPointCloud *actual,
+                        voxelpicPointCloud *expected) {
+  if (actual->size != expected->size) {
+    printf("Size mismatch: %zu points != %zu points", actual->size,
+           expected->size);
+    return 1;
+  }
+
+  voxelpicVec4 *apos_ptr = actual->positions;
+  voxelpicColor *aclr_ptr = actual->colors;
+  voxelpicVec4 *epos_ptr = expected->positions;
+  voxelpicColor *eclr_ptr = expected->colors;
+  for (size_t i = 0; i < actual->size;
+       ++i, ++apos_ptr, ++aclr_ptr, ++epos_ptr, ++eclr_ptr) {
+    if (voxelpicVec3Compare(apos_ptr, epos_ptr)) {
+      printf("%zu: (%f, %f, %f) != (%f, %f, %f)\n", i, apos_ptr->x, apos_ptr->y,
+             apos_ptr->z, epos_ptr->x, epos_ptr->y, epos_ptr->z);
+      return 1;
+    }
+
+    if (aclr_ptr->value != eclr_ptr->value) {
+      printf("%zu: (%u, %u, %u) != (%u, %u, %u)\n", i, aclr_ptr->r, aclr_ptr->g,
+             aclr_ptr->b, eclr_ptr->r, eclr_ptr->g, eclr_ptr->b);
       return 1;
     }
   }
@@ -84,7 +128,7 @@ int read_test_file(const char *path, size_t *level, voxelpicPointCloud **input,
 
 int main(int argc, const char *argv[]) {
   if (argc != 2) {
-    perror("Missing test file\n");
+    printf("Missing test file\n");
     return 1;
   }
 
@@ -97,6 +141,21 @@ int main(int argc, const char *argv[]) {
 
   if (ret) {
     goto error;
+  }
+
+  const char *io_test_path = "cloud_io_test.dat";
+  ret = voxelpicPointCloudSave(input, io_test_path);
+
+  if (ret) {
+    goto error;
+  }
+
+  voxelpicPointCloud *cloud_io_test = voxelpicPointCloudNew(0);
+  ret = voxelpicPointCloudLoad(io_test_path, cloud_io_test);
+
+  if (compare_pointclouds(cloud_io_test, input)) {
+    ret = 1;
+    goto end;
   }
 
   voxelpicOcTree *octree =
@@ -132,38 +191,45 @@ int main(int argc, const char *argv[]) {
     goto error;
   }
 
-  if (actual->size != expected->size) {
-    printf("FAIL: size mismatch: %zu != %zu\n", actual->size, expected->size);
+  if (compare_pointclouds(actual, expected)) {
     ret = 1;
     goto end;
   }
 
-  voxelpicVec4 *apos_ptr = actual->positions;
-  voxelpicColor *aclr_ptr = actual->colors;
-  voxelpicVec4 *epos_ptr = expected->positions;
-  voxelpicColor *eclr_ptr = expected->colors;
-  for (size_t i = 0; i < actual->size;
-       ++i, ++apos_ptr, ++aclr_ptr, ++epos_ptr, ++eclr_ptr) {
-    if (voxelpicVec3Compare(apos_ptr, epos_ptr)) {
-      printf("%zu: (%f, %f, %f) != (%f, %f, %f)\n", i, apos_ptr->x, apos_ptr->y,
-             apos_ptr->z, epos_ptr->x, epos_ptr->y, epos_ptr->z);
-      ret = 1;
-      goto end;
-    }
+  const char *level_io_path = "level_io_test.dat";
+  ret = voxelpicLevelSave(level, level_io_path);
 
-    if (aclr_ptr->value != eclr_ptr->value) {
-      printf("%zu: (%u, %u, %u) != (%u, %u, %u)\n", i, aclr_ptr->r, aclr_ptr->g,
-             aclr_ptr->b, eclr_ptr->r, eclr_ptr->g, eclr_ptr->b);
-      ret = 1;
-      goto end;
-    }
+  if (ret) {
+    goto error;
+  }
+
+  voxelpicLevel *level_io_test = voxelpicLevelNew(0);
+  if (level_io_test == NULL) {
+    ret = VPIC_OUT_OF_MEMORY;
+    goto error;
+  }
+
+  ret = voxelpicLevelLoad(level_io_path, level_io_test);
+
+  if (ret) {
+    goto error;
+  }
+
+  ret = voxelpicLevelToCloud(level_io_test, actual);
+
+  if (ret) {
+    goto error;
+  }
+
+  if (compare_pointclouds(actual, expected)) {
+    ret = 1;
+    goto end;
   }
 
   goto end;
 
 error:
-  perror(voxelpicError(ret));
-  perror("\n");
+  printf("%s\n", voxelpicError(ret));
 
 end:
   if (octree) {
@@ -184,6 +250,16 @@ end:
   if (actual) {
     voxelpicPointCloudFree(actual);
     actual = NULL;
+  }
+
+  if (cloud_io_test) {
+    voxelpicPointCloudFree(cloud_io_test);
+    cloud_io_test = NULL;
+  }
+
+  if (level_io_test) {
+    voxelpicLevelFree(level_io_test);
+    level_io_test = NULL;
   }
 
   return ret;
