@@ -1,9 +1,14 @@
+#include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <assert.h>
 
 #include <cargs.h>
 #include <string.h>
+
+#ifdef VOXELPIC_PNG
+#include <png.h>
+#endif
+
 #include <voxelpic/voxelpic.h>
 
 #define MODE_BUILD 0
@@ -63,7 +68,7 @@ int skip_whitespace(FILE *fp) {
 
     c = fgetc(fp);
     if (c == EOF) {
-      return 1;
+      return VPIC_ERROR;
     }
   }
 
@@ -124,7 +129,7 @@ int ppm_read(const char *path, voxelpicImage **image_out) {
   }
 
   char c = fgetc(fp);
-  if(c == EOF){
+  if (c == EOF) {
     goto file_error;
   }
 
@@ -207,16 +212,186 @@ file_error:
 #ifdef VOXELPIC_PNG
 
 int png_read(const char *path, voxelpicImage **image) {
+  png_struct *png_ptr;
+  png_info *info_ptr;
+  int sig_read = 0;
   FILE *fp;
-  fp = fopen(path, "r");
-  if (fp == NULL) {
-    return 1;
+
+  *image = NULL;
+
+  if ((fp = fopen(path, "rb")) == NULL) {
+    return VPIC_ERROR;
   }
+
+  png_ptr = png_create_read_struct(PNG_LIBPNG_VER_STRING, NULL, NULL, NULL);
+
+  if (png_ptr == NULL) {
+    fclose(fp);
+    return VPIC_ERROR;
+  }
+
+  info_ptr = png_create_info_struct(png_ptr);
+  if (info_ptr == NULL) {
+    fclose(fp);
+    png_destroy_read_struct(&png_ptr, NULL, NULL);
+    return VPIC_ERROR;
+  }
+
+  if (setjmp(png_jmpbuf(png_ptr))) {
+    png_destroy_read_struct(&png_ptr, &info_ptr, NULL);
+    fclose(fp);
+    return VPIC_ERROR;
+  }
+
+  png_init_io(png_ptr, fp);
+
+  png_set_sig_bytes(png_ptr, sig_read);
+
+  png_read_info(png_ptr, info_ptr);
+
+  size_t width = (size_t)png_get_image_width(png_ptr, info_ptr);
+  size_t height = (size_t)png_get_image_height(png_ptr, info_ptr);
+  int bit_depth = png_get_bit_depth(png_ptr, info_ptr);
+  int color_type = png_get_color_type(png_ptr, info_ptr);
+
+  if (bit_depth != 8) {
+    printf("Invalid bit depth in PNG: %d\n", bit_depth);
+    fclose(fp);
+    png_destroy_read_struct(&png_ptr, &info_ptr, NULL);
+    return VPIC_ERROR;
+  }
+
+  if (color_type != PNG_COLOR_TYPE_RGBA) {
+    printf("PNG color type must be RGBA\n");
+    fclose(fp);
+    png_destroy_read_struct(&png_ptr, &info_ptr, NULL);
+  }
+
+  png_byte **row_pointers = malloc(height * sizeof(png_byte *));
+  for (size_t row = 0; row < height; ++row) {
+    row_pointers[row] =
+        png_malloc(png_ptr, png_get_rowbytes(png_ptr, info_ptr));
+  }
+
+  png_read_image(png_ptr, row_pointers);
+
+  png_destroy_read_struct(&png_ptr, &info_ptr, NULL);
+
+  fclose(fp);
+  fp = NULL;
+
+  voxelpicImage *vpic = voxelpicImageNew(width, height);
+  if (vpic == NULL) {
+    for (size_t row = 0; row < height; ++row) {
+      free(row_pointers[row]);
+    }
+
+    free(row_pointers);
+    return VPIC_OUT_OF_MEMORY;
+  }
+
+  png_byte *vpic_ptr = (png_byte *)vpic->pixels;
+  size_t scan = width * 4;
+  for (size_t row = 0; row < height; ++row, vpic_ptr += scan) {
+    memcpy(vpic_ptr, row_pointers[row], scan);
+    free(row_pointers[row]);
+  }
+
+  free(row_pointers);
+
+  *image = vpic;
+
+  return VPIC_OK;
 }
 
 int png_write(const char *path, voxelpicImage *image) {
   FILE *fp;
-  fp = fopen(path, "w");
+  png_struct *png_ptr;
+  png_info *info_ptr;
+  png_color *palette;
+
+  fp = fopen(path, "wb");
+  if (fp == NULL) {
+    return VPIC_ERROR;
+  }
+
+  png_ptr = png_create_write_struct(PNG_LIBPNG_VER_STRING, NULL, NULL, NULL);
+  if (png_ptr == NULL) {
+    fclose(fp);
+    return VPIC_ERROR;
+  }
+
+  info_ptr = png_create_info_struct(png_ptr);
+  if (info_ptr == NULL) {
+    fclose(fp);
+    png_destroy_write_struct(&png_ptr, NULL);
+    return VPIC_ERROR;
+  }
+
+  if (setjmp(png_jmpbuf(png_ptr))) {
+    fclose(fp);
+    png_destroy_write_struct(&png_ptr, &info_ptr);
+    return VPIC_ERROR;
+  }
+
+  png_init_io(png_ptr, fp);
+
+  png_set_IHDR(png_ptr, info_ptr, image->width, image->height, 8,
+               PNG_COLOR_TYPE_RGBA, PNG_INTERLACE_ADAM7,
+               PNG_COMPRESSION_TYPE_BASE, PNG_FILTER_TYPE_BASE);
+
+  {
+    png_text text_ptr[3];
+
+    char key0[] = "Source";
+    char text0[] = "vpic";
+    text_ptr[0].key = key0;
+    text_ptr[0].text = text0;
+    text_ptr[0].compression = PNG_TEXT_COMPRESSION_NONE;
+    text_ptr[0].itxt_length = 0;
+    text_ptr[0].lang = NULL;
+    text_ptr[0].lang_key = NULL;
+
+    char key1[] = "Build";
+    char text1[] = VPIC_BUILD_INFO;
+    text_ptr[1].key = key1;
+    text_ptr[1].text = text1;
+    text_ptr[1].compression = PNG_TEXT_COMPRESSION_NONE;
+    text_ptr[1].itxt_length = 0;
+    text_ptr[1].lang = NULL;
+    text_ptr[1].lang_key = NULL;
+
+    char key2[] = "Format";
+    char text2[] = "voxelpic";
+    text_ptr[2].key = key2;
+    text_ptr[2].text = text2;
+    text_ptr[2].compression = PNG_TEXT_COMPRESSION_NONE;
+    text_ptr[2].itxt_length = 0;
+    text_ptr[2].lang = NULL;
+    text_ptr[2].lang_key = NULL;
+
+    png_set_text(png_ptr, info_ptr, text_ptr, 3);
+  }
+
+  png_write_info(png_ptr, info_ptr);
+
+  png_byte *pixels = (png_byte *)image->pixels;
+  png_byte **row_pointers = malloc(image->height * sizeof(png_byte *));
+
+  for (size_t k = 0; k < image->height; ++k) {
+    row_pointers[k] = pixels + k * image->width * 4;
+  }
+
+  png_write_image(png_ptr, row_pointers);
+
+  png_write_end(png_ptr, info_ptr);
+
+  png_destroy_write_struct(&png_ptr, &info_ptr);
+
+  free(row_pointers);
+  fclose(fp);
+
+  return VPIC_OK;
 }
 
 #endif
@@ -338,7 +513,8 @@ int main(int argc, char *argv[]) {
       goto error;
     }
 
-    printf("Building an OcTree to depth %zu from %zu points...", config.depth, cloud->size);
+    printf("Building an OcTree to depth %zu from %zu points...", config.depth,
+           cloud->size);
 
     octree = voxelpicOcTreeNew(config.depth, config.depth);
     if (octree == NULL) {
@@ -347,7 +523,7 @@ int main(int argc, char *argv[]) {
     }
 
     rc = voxelpicOcTreeBuild(octree, cloud);
-    if(rc){
+    if (rc) {
       goto error;
     }
 
@@ -359,7 +535,8 @@ int main(int argc, char *argv[]) {
       goto error;
     }
 
-    printf("Saving %zu voxels to %s...", voxelpicLevelSize(voxels), config.voxels_path);
+    printf("Saving %zu voxels to %s...", voxelpicLevelSize(voxels),
+           config.voxels_path);
 
     rc = voxelpicLevelSave(voxels, config.voxels_path);
 
@@ -413,7 +590,9 @@ int main(int argc, char *argv[]) {
       goto error;
     }
 
-    printf("Encoding %zu voxels at level %zu to %s...", voxelpicLevelSize(voxels), voxelpicLevelDepth(voxels), config.image_path);
+    printf("Encoding %zu voxels at level %zu to %s...",
+           voxelpicLevelSize(voxels), voxelpicLevelDepth(voxels),
+           config.image_path);
 
     rc = voxelpicLevelEncode(voxels, image);
 
@@ -427,12 +606,12 @@ int main(int argc, char *argv[]) {
         goto error;
       }
     }
-#ifdef VPIC_PNG
+#ifdef VOXELPIC_PNG
     else if (ends_with(config.image_path, ".png")) {
       png_write(config.image_path, image);
     }
 #endif
-#ifdef VPIC_JPEG
+#ifdef VOXELPIC_JPEG
     else if (ends_with(config.image_path, ".jpg") ||
              ends_with(config.image_path, ".jpeg")) {
       jpeg_write(config.image_path, image);
@@ -440,10 +619,10 @@ int main(int argc, char *argv[]) {
 #endif
     else {
       printf("Unsupported image format. Supported: PPM (.ppm)");
-#ifdef VPIC_PNG
+#ifdef VOXELPIC_PNG
       printf(", PNG (.png)");
 #endif
-#ifdef VPIC_JPEG
+#ifdef VOXELPIC_JPEG
       printf(", JPEG (.jpg,.jpeg)");
 #endif
       printf("\n");
@@ -515,7 +694,8 @@ int main(int argc, char *argv[]) {
       goto error;
     }
 
-    printf("Saving %zu voxels to %s...", voxelpicLevelSize(voxels), config.voxels_path);
+    printf("Saving %zu voxels to %s...", voxelpicLevelSize(voxels),
+           config.voxels_path);
 
     rc = voxelpicLevelSave(voxels, config.voxels_path);
 

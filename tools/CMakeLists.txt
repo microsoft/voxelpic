@@ -18,16 +18,16 @@ target_link_libraries(vpic
     cargs
 )
 
-if( PNG_Found )
+if( PNG_FOUND )
     target_link_libraries(vpic PRIVATE png)
-    target_compile_definitions(vpic PRIVATE "VOXELPIC_PNG")
+    target_compile_definitions(vpic PRIVATE VOXELPIC_PNG)
 else()
     message("libpng not found: vpic PNG I/O disabled")
 endif()
 
-if( JPEG_Found )
+if( JPEG_FOUND )
     target_link_libraries(vpic PRIVATE jpeg)
-    target_compile_definitions(vpic PRIVATE "VOXELPIC_JPEG")
+    target_compile_definitions(vpic PRIVATE VOXELPIC_JPEG)
 else()
     message("libjpeg not found: vpic JPEG I/O disabled")
 endif()

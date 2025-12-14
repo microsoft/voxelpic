@@ -283,11 +283,11 @@ voxelpicEnum voxelpicOcTreeBuild(voxelpicOcTree *octree_opaque,
   size_t cloud_bytes = sizeof(Vec) * cloud_size;
   voxelpicEnum ret = VPIC_OK;
 
-  if(point_cloud == NULL){
+  if (point_cloud == NULL) {
     return VPIC_BAD_POINTER;
   }
 
-  if(point_cloud->size == 0){
+  if (point_cloud->size == 0) {
     return VPIC_UNINITIALIZED;
   }
 
@@ -519,6 +519,7 @@ static inline void value_to_color(uint_least32_t value, uint_least32_t min,
   const uint_least32_t d_normal =
       (value - min) * ENC_RANGE / range + ENC_MIN + rem;
 
+  color->a = 255;
   if (d_normal <= 255) {
     color->r = 255;
     color->g = (uint_least8_t)d_normal;
@@ -1280,19 +1281,19 @@ voxelpicEnum voxelpicPointCloudSave(const voxelpicPointCloud *cloud,
   const Color *clr_ptr = cloud->colors;
   for (size_t i = 0; i < cloud->size; ++i, ++pos_ptr, ++clr_ptr) {
     if (fwrite(pos_ptr, sizeof(pos_ptr->x), 3, fp) < 3) {
-    goto file_error;
+      goto file_error;
     }
 
     if (fputc(clr_ptr->r, fp) == EOF) {
-    goto file_error;
+      goto file_error;
     }
 
     if (fputc(clr_ptr->g, fp) == EOF) {
-    goto file_error;
+      goto file_error;
     }
 
     if (fputc(clr_ptr->b, fp) == EOF) {
-    goto file_error;
+      goto file_error;
     }
   }
 
