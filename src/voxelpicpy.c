@@ -6,6 +6,7 @@
 
 typedef struct voxelpic_state
 {
+  PyTypeObject *DecodeResultType;
   voxelpicOcTree *octree;
   voxelpicLevel *level;
 } VPICState;
@@ -78,7 +79,7 @@ static PyObject *encode(PyObject *module, PyObject *args, PyObject *keywds)
   cloud.size = PyArray_DIM(positions_array, 0);
   cloud.capacity = cloud.size;
   cloud.colors = (voxelpicColor *)PyArray_DATA(colors_array);
-  cloud.positions = (voxelpicVec4 *)PyArray_Data(positions_array);
+  cloud.positions = (voxelpicVec4 *)PyArray_DATA(positions_array);
 
   VPICState *state = (VPICState *)PyModule_GetState(module);
 
@@ -134,24 +135,28 @@ static PyObject *encode(PyObject *module, PyObject *args, PyObject *keywds)
 
     if (PyArray_NDIM(image_array) != 3)
     {
+      Py_DECREF(image_array);
       PyErr_SetString(PyExc_ValueError, "Invalid output image: must be Height x Width x 4");
       return NULL;
     }
 
     if (PyArray_DIM(image_array, 0) != (npy_intp)height)
     {
+      Py_DECREF(image_array);
       PyErr_Format(PyExc_ValueError, "Invalid output image: dim 0 != %zu", height);
       return NULL;
     }
 
     if (PyArray_DIM(image_array, 1) != (npy_intp)width)
     {
+      Py_DECREF(image_array);
       PyErr_Format(PyExc_ValueError, "Invalid output image: dim 1 != %zu", width);
       return NULL;
     }
 
     if (PyArray_DIM(image_array, 2) != 4)
     {
+      Py_DECREF(image_array);
       PyErr_SetString(PyExc_ValueError, "Invalid output image: dim 2 != 4");
       return NULL;
     }
@@ -160,7 +165,7 @@ static PyObject *encode(PyObject *module, PyObject *args, PyObject *keywds)
   voxelpicImage image;
   image.width = width;
   image.height = height;
-  image.pixels = (voxelpicColor *)PyArray_Data(image_array);
+  image.pixels = (voxelpicColor *)PyArray_DATA(image_array);
 
   rc = voxelpicLevelEncode(level, &image);
 
@@ -170,7 +175,7 @@ static PyObject *encode(PyObject *module, PyObject *args, PyObject *keywds)
     return NULL;
   }
 
-  return image_array;
+  return (PyObject *)image_array;
 }
 
 static PyObject *decode(PyObject *module, PyObject *args, PyObject *keywds)
@@ -178,9 +183,170 @@ static PyObject *decode(PyObject *module, PyObject *args, PyObject *keywds)
   PyObject *image_array_obj;
   PyObject *positions_array_obj = Py_None;
   PyObject *colors_array_obj = Py_None;
-  static char *kwlist[] = {"out_positions", "out_colors", NULL};
+  bool truncate = false;
+  static char *kwlist[] = {"truncate", "out_positions", "out_colors", NULL};
 
-  Py_RETURN_NONE;
+  if (!PyArg_ParseTupleAndKeywords(args, keywds, "O|pOO", kwlist, &image_array_obj, &truncate, &positions_array_obj, &colors_array_obj))
+    ;
+  {
+    return NULL;
+  }
+
+  PyArrayObject *image_array = (PyArrayObject *)PyArray_FROM_OTF(image_array_obj, NPY_UINT8, NPY_ARRAY_C_CONTIGUOUS);
+  if (image_array == NULL)
+  {
+    return NULL;
+  }
+
+  if (PyArray_NDIM(image_array) != 3)
+  {
+    Py_DECREF(image_array);
+    PyErr_SetString(PyExc_ValueError, "Invalid input image: must be Height x Width x 4");
+    return NULL;
+  }
+
+  if (PyArray_DIM(image_array, 2) != 4)
+  {
+    Py_DECREF(image_array);
+    PyErr_SetString(PyExc_ValueError, "Invalid input image: dim 2 != 4");
+    return NULL;
+  }
+
+  voxelpicImage image;
+  image.height = PyArray_DIM(image_array, 0);
+  image.width = PyArray_DIM(image_array, 1);
+  image.pixels = (voxelpicColor *)PyArray_DATA(image_array);
+
+  VPICState *state = (VPICState *)PyModule_GetState(module);
+
+  voxelpicEnum rc = voxelpicLevelDecode(&image, state->level);
+  Py_DECREF(image_array);
+
+  if (rc)
+  {
+    PyErr_SetString(PyExc_RuntimeError, voxelpicError(rc));
+    return NULL;
+  }
+
+  size_t count = voxelpicLevelSize(state->level);
+
+  PyArrayObject *positions_array = NULL;
+  if (Py_IsNone(positions_array_obj))
+  {
+    npy_intp positions_dims[2];
+    positions_dims[0] = (npy_intp)count;
+    positions_dims[1] = 4;
+
+    PyArray_Descr *descr = PyArray_DescrFromType(NPY_FLOAT32);
+    if (!descr)
+    {
+      PyErr_SetString(PyExc_ValueError, "Could not get descriptor for NPY_UINT8");
+      return NULL;
+    }
+    positions_array = (PyArrayObject *)PyArray_NewFromDescr(&PyArray_Type, descr, 2, positions_dims, NULL, NULL, 0, NULL);
+  }
+  else
+  {
+    positions_array = (PyArrayObject *)PyArray_FROM_OTF(positions_array_obj, NPY_FLOAT32, NPY_ARRAY_C_CONTIGUOUS);
+    if (positions_array == NULL)
+    {
+      return NULL;
+    }
+
+    if (PyArray_NDIM(positions_array) != 2)
+    {
+      Py_DECREF(positions_array);
+      PyErr_SetString(PyExc_ValueError, "Invalid output positions shape: must be N x 4");
+      return NULL;
+    }
+
+    if (PyArray_DIM(positions_array, 0) < (npy_intp)count && !truncate)
+    {
+      Py_DECREF(positions_array);
+      PyErr_Format(PyExc_ValueError, "Invalid output positions shape: dim 0 < %zu (truncate=%d)", count, truncate);
+      return NULL;
+    }
+
+    if (PyArray_DIM(positions_array, 1) != 4)
+    {
+      Py_DECREF(positions_array);
+      PyErr_SetString(PyExc_ValueError, "Invalid output positions shape: dim 2 != 4");
+      return NULL;
+    }
+  }
+
+  PyArrayObject *colors_array = NULL;
+  if (Py_IsNone(colors_array_obj))
+  {
+    npy_intp colors_dims[2];
+    colors_dims[0] = (npy_intp)count;
+    colors_dims[1] = 4;
+
+    PyArray_Descr *descr = PyArray_DescrFromType(NPY_UINT8);
+    if (!descr)
+    {
+      PyErr_SetString(PyExc_ValueError, "Could not get descriptor for NPY_UINT8");
+      return NULL;
+    }
+    colors_array = (PyArrayObject *)PyArray_NewFromDescr(&PyArray_Type, descr, 2, colors_dims, NULL, NULL, 0, NULL);
+  }
+  else
+  {
+    colors_array = (PyArrayObject *)PyArray_FROM_OTF(colors_array_obj, NPY_UINT8, NPY_ARRAY_C_CONTIGUOUS);
+    if (positions_array == NULL)
+    {
+      return NULL;
+    }
+
+    if (PyArray_NDIM(colors_array) != 2)
+    {
+      Py_DECREF(positions_array);
+      Py_DECREF(colors_array);
+      PyErr_SetString(PyExc_ValueError, "Invalid output colors shape: must be N x 4");
+      return NULL;
+    }
+
+    if (PyArray_DIM(colors_array, 0) < (npy_intp)count && !truncate)
+    {
+      Py_DECREF(positions_array);
+      Py_DECREF(colors_array);
+      PyErr_Format(PyExc_ValueError, "Invalid output colors shape: dim 0 < %zu (truncate=%d)", count, truncate);
+      return NULL;
+    }
+
+    if (PyArray_DIM(colors_array, 1) != 4)
+    {
+      Py_DECREF(positions_array);
+      Py_DECREF(colors_array);
+      PyErr_SetString(PyExc_ValueError, "Invalid output colors shape: dim 2 != 4");
+      return NULL;
+    }
+  }
+
+  voxelpicPointCloud cloud;
+  cloud.capacity = count;
+  cloud.size = count;
+  cloud.positions = (voxelpicVec4 *)PyArray_DATA(positions_array);
+  cloud.colors = (voxelpicColor *)PyArray_DATA(colors_array);
+
+  rc = voxelpicLevelToCloud(state->level, &cloud, truncate);
+
+  if (rc)
+  {
+    PyErr_SetString(PyExc_RuntimeError, voxelpicError(rc));
+    return NULL;
+  }
+
+  PyObject *result = PyStructSequence_New(state->DecodeResultType);
+  if (result == NULL)
+  {
+    return NULL;
+  }
+
+  PyStructSequence_SetItem(result, 0, (PyObject *)positions_array);
+  PyStructSequence_SetItem(result, 1, (PyObject *)colors_array);
+  PyStructSequence_SetItem(result, 2, PyLong_FromSize_t(count));
+  return result;
 }
 
 static PyMethodDef voxelpic_methods[] = {
@@ -189,9 +355,29 @@ static PyMethodDef voxelpic_methods[] = {
     {NULL} /* Sentinel */
 };
 
+static PyStructSequence_Field decode_result_fields[] = {
+    {"positions", "N x (x, y, z, w) positions of the points in space"},
+    {"colors", "N x (r, g, b, a) colors of the points"},
+    {"count", "Number of points in the cloud"}};
+
+static PyStructSequence_Desc decode_result_desc = {
+    "DecodeResult",
+    NULL,
+    decode_result_fields};
+
 static int voxelpic_exec(PyObject *module)
 {
   VPICState *state = (VPICState *)PyModule_GetState(module);
+
+  state->DecodeResultType = PyStructSequence_NewType(&decode_result_desc);
+  if (state->DecodeResultType == NULL)
+  {
+    return -1;
+  }
+
+  Py_INCREF(state->DecodeResultType);
+  PyModule_AddObject(module, "DecodeResultType", (PyObject *)state->DecodeResultType);
+
   state->octree = voxelpicOcTreeNew(1, 10);
   if (state->octree == NULL)
   {
@@ -205,7 +391,8 @@ static int voxelpic_exec(PyObject *module)
     return -1;
   }
 
-  import_array();
+  import_array1(-1);
+
   return 0;
 }
 
@@ -213,7 +400,7 @@ void voxelpic_free(PyObject *module)
 {
   VPICState *state = (VPICState *)PyModule_GetState(module);
   voxelpicOcTreeFree(state->octree);
-  voxelpicLeveFree(state->level);
+  voxelpicLevelFree(state->level);
 }
 
 #ifdef Py_mod_exec

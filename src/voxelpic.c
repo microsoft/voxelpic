@@ -261,7 +261,7 @@ voxelpicEnum build_level(Level *level, Voxel *voxels, size_t size)
   // count the unique values
   size_t num_voxels = 1;
   Voxel *src_ptr = voxels;
-  int64_t last = src_ptr->index;
+  uint_least64_t last = src_ptr->index;
   ++src_ptr;
   for (size_t i = 1; i < size; ++i, ++src_ptr)
   {
@@ -534,7 +534,8 @@ size_t voxelpicLevelDepth(const voxelpicLevel *level_opaque)
 }
 
 voxelpicEnum voxelpicLevelToCloud(const voxelpicLevel *level_opaque,
-                                  voxelpicPointCloud *cloud)
+                                  voxelpicPointCloud *cloud,
+                                  bool truncate)
 {
   const Level *level = (const Level *)level_opaque;
 
@@ -555,7 +556,7 @@ voxelpicEnum voxelpicLevelToCloud(const voxelpicLevel *level_opaque,
       return VPIC_BAD_POINTER;
     }
 
-    if (cloud->capacity < level->size)
+    if (cloud->capacity < level->size && !truncate)
     {
       return VPIC_TOO_SMALL;
     }
@@ -581,7 +582,12 @@ voxelpicEnum voxelpicLevelToCloud(const voxelpicLevel *level_opaque,
   const Voxel *voxel_ptr = level->voxels;
   Vec *position_ptr = cloud->positions;
   Color *color_ptr = cloud->colors;
-  for (size_t i = 0; i < level->size;
+  size_t size = level->size;
+  if (truncate)
+  {
+    size = size < cloud->capacity ? size : cloud->capacity;
+  }
+  for (size_t i = 0; i < size;
        ++i, ++voxel_ptr, ++position_ptr, ++color_ptr)
   {
     *position_ptr = voxel_ptr->center;

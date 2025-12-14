@@ -1,10 +1,15 @@
 from setuptools import Extension, setup
 
+import numpy
+
+NUMPY_INCLUDE = numpy.get_include()
+
 setup(
     ext_modules=[
         Extension(
-            name="boc",
+            name="voxelpic",
             sources=["src/voxelpicpy.c", "src/voxelpic.c"],
+            include_dirs=["include/voxelpic", NUMPY_INCLUDE]
         ),
     ]
 )
