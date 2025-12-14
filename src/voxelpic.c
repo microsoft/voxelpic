@@ -1148,7 +1148,7 @@ voxelpicEnum voxelpicLevelSave(const voxelpicLevel *level_opaque,
   voxelpicEnum rc = VPIC_OK;
 
   const Level *level = (const Level *)level_opaque;
-  FILE *fp = fopen(path, "w");
+  FILE *fp = fopen(path, "wb");
   if (fp == NULL) {
     perror("Error opening level file for writing");
     return VPIC_IO_ERROR;
@@ -1197,7 +1197,7 @@ cleanup:
 }
 
 voxelpicEnum voxelpicLevelLoad(const char *path, voxelpicLevel *level_opaque) {
-  FILE *fp = fopen(path, "r");
+  FILE *fp = fopen(path, "rb");
   if (fp == NULL) {
     perror("Error opening level file for reading");
     return VPIC_IO_ERROR;
@@ -1266,7 +1266,7 @@ voxelpicEnum voxelpicPointCloudSave(const voxelpicPointCloud *cloud,
 
   voxelpicEnum rc = VPIC_OK;
 
-  FILE *fp = fopen(path, "w");
+  FILE *fp = fopen(path, "wb");
   if (fp == NULL) {
     perror("Error opening cloud file for writing");
     return VPIC_IO_ERROR;
@@ -1311,7 +1311,7 @@ cleanup:
 
 voxelpicEnum voxelpicPointCloudLoad(const char *path,
                                     voxelpicPointCloud *cloud) {
-  FILE *fp = fopen(path, "r");
+  FILE *fp = fopen(path, "rb");
   if (fp == NULL) {
     perror("Error opening cloud file for reading");
     return VPIC_IO_ERROR;

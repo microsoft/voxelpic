@@ -9,7 +9,7 @@ int read_test_file(const char *path, size_t *level, voxelpicPointCloud **input,
 
   int_least32_t value;
 
-  fp = fopen(path, "r");
+  fp = fopen(path, "rb");
   if (fp == NULL) {
     perror("Error opening test file");
     return 1;

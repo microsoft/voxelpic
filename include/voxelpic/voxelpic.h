@@ -59,13 +59,9 @@ typedef uint_least32_t voxelpicEnum;
   (VOXELPIC_VERSION " (" VOXELPIC_BUILD_NAME ", " VOXELPIC_BUILD_DATE          \
                     ") " VOXELPIC_BUILD_TOOLCHAIN " on " VOXELPIC_PLATFORM)
 
-#ifdef WIN32
-#ifdef VOXELPIC_SHARED
+#if defined(_WIN32) && defined(VOXELPIC_SHARED)
 /// @brief Macro for exporting functions from a DLL on Windows
 #define VPIC_API(x) __declspec(dllexport) x __cdecl
-#else
-#define VPIC_API(x) __declspec(dllimport) x __cdecl
-#endif
 #else
 /// @brief Macro for exporting functions from a shared library on other
 /// platforms
@@ -78,7 +74,7 @@ extern "C" {
 VPIC_API(int) voxelpicVec4Compare(voxelpicVec4 *lhs, voxelpicVec4 *rhs);
 VPIC_API(int) voxelpicVec3Compare(voxelpicVec4 *lhs, voxelpicVec4 *rhs);
 
-VPIC_API(voxelpicPointCloud) * voxelpicPointCloudNew(size_t capacity);
+VPIC_API(voxelpicPointCloud *) voxelpicPointCloudNew(size_t capacity);
 VPIC_API(void) voxelpicPointCloudFree(voxelpicPointCloud *cloud);
 VPIC_API(voxelpicEnum)
 voxelpicPointCloudSave(const voxelpicPointCloud *cloud, const char *path);

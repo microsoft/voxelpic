@@ -78,7 +78,7 @@ int skip_whitespace(FILE *fp) {
 
 int ppm_read(const char *path, voxelpicImage **image_out) {
   FILE *fp;
-  fp = fopen(path, "r");
+  fp = fopen(path, "rb");
   if (fp == NULL) {
     return VPIC_IO_ERROR;
   }
@@ -175,7 +175,7 @@ file_error:
 
 int ppm_write(const char *path, voxelpicImage *image) {
   FILE *fp;
-  fp = fopen(path, "w");
+  fp = fopen(path, "wb");
   if (fp == NULL) {
     return VPIC_IO_ERROR;
   }

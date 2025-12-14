@@ -7,7 +7,7 @@ int read_test_file(const char *path, size_t *level,
   FILE *fp;
   int rc = 0;
 
-  fp = fopen(path, "r");
+  fp = fopen(path, "rb");
   if (fp == NULL) {
     perror("Error opening test file");
     return 1;
