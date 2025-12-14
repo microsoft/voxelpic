@@ -1218,6 +1218,7 @@ voxelpicEnum voxelpicLevelLoad(const char *path, voxelpicLevel *level_opaque) {
   }
 
   level->depth = (size_t)value;
+  level->side = 1 << level->depth;
 
   if (fread(&value, sizeof(value), 1, fp) < 1) {
     goto file_error;
