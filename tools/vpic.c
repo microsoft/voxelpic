@@ -396,23 +396,6 @@ int png_write(const char *path, voxelpicImage *image) {
 
 #endif
 
-#ifdef VOXELPIC_JPEG
-
-int jpeg_read(const char *path, voxelpicImage **image) {
-  FILE *fp;
-  fp = fopen(path, "r");
-  if (fp == NULL) {
-    return 1;
-  }
-}
-
-int jpeg_write(const char *path, voxelpicImage *image) {
-  FILE *fp;
-  fp = fopen(path, "w");
-}
-
-#endif
-
 bool ends_with(const char *str, const char *suffix) {
   size_t str_len = strlen(str);
   size_t suffix_len = strlen(suffix);
@@ -611,19 +594,10 @@ int main(int argc, char *argv[]) {
       png_write(config.image_path, image);
     }
 #endif
-#ifdef VOXELPIC_JPEG
-    else if (ends_with(config.image_path, ".jpg") ||
-             ends_with(config.image_path, ".jpeg")) {
-      jpeg_write(config.image_path, image);
-    }
-#endif
     else {
       printf("Unsupported image format. Supported: PPM (.ppm)");
 #ifdef VOXELPIC_PNG
       printf(", PNG (.png)");
-#endif
-#ifdef VOXELPIC_JPEG
-      printf(", JPEG (.jpg,.jpeg)");
 #endif
       printf("\n");
       err = EXIT_FAILURE;
@@ -661,19 +635,10 @@ int main(int argc, char *argv[]) {
       png_read(config.image_path, &image);
     }
 #endif
-#ifdef VOXELPIC_JPEG
-    else if (ends_with(config.image_path, ".jpg") ||
-             ends_with(config.image_path, ".jpeg")) {
-      jpeg_read(config.image_path, &image);
-    }
-#endif
     else {
       printf("Unsupported image format. Supported: PPM (.ppm)");
 #ifdef VOXELPIC_PNG
       printf(", PNG (.png)");
-#endif
-#ifdef VOXELPIC_JPEG
-      printf(", JPEG (.jpg,.jpeg)");
 #endif
       printf("\n");
       err = EXIT_FAILURE;
