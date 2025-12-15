@@ -10,7 +10,7 @@ setup(
             name="voxelpic",
             sources=["src/voxelpicpy.c", "src/voxelpic.c"],
             include_dirs=["include/voxelpic", NUMPY_INCLUDE],
-            extra_compile_args=["-g", "-O0"]
+            library_dirs=["C:\\Source\\Python-3.12.12\\PCbuild\\amd64"]
         ),
     ]
 )

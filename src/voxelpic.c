@@ -4,6 +4,7 @@
 #include <errno.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 typedef union voxelpic_vec4i_t {
@@ -248,7 +249,7 @@ voxelpicEnum build_level(Level *level, Voxel *voxels, size_t size) {
   dst_ptr->index = src_ptr->index;
   dst_ptr->center = src_ptr->center;
   dst_ptr->color = src_ptr->color;
-  size_t count = 1;
+  int_least32_t count = 1;
   last = src_ptr->index;
   ++src_ptr;
   for (size_t i = 1; i < size; ++i, ++src_ptr) {
@@ -687,8 +688,8 @@ voxelpicEnum voxelpicColorToValue(const voxelpicColor *colors, voxelpicInt min,
   return VPIC_OK;
 }
 
-const size_t PIXELS_PER_BLOCK = 1;
-const size_t BB_RESOLUTION = 128;
+#define PIXELS_PER_BLOCK 1
+#define BB_RESOLUTION 128
 
 voxelpicEnum voxelpicLevelImageSize(const voxelpicLevel *level_opaque,
                                     size_t *width, size_t *height) {
@@ -697,7 +698,7 @@ voxelpicEnum voxelpicLevelImageSize(const voxelpicLevel *level_opaque,
     return VPIC_INVALID_LEVEL;
   }
 
-  size_t scale = 1 << (level->depth - 6);
+  size_t scale = (size_t)1 << (level->depth - 6);
   *height = ((135 * PIXELS_PER_BLOCK) * scale);
   *width = (16 * *height) / 9;
   return VPIC_OK;
@@ -747,17 +748,17 @@ static inline void center(uint_least32_t min, uint_least32_t range, size_t size,
                           size_t max_size, uint_least32_t *cmin) {
   if (range <= size) {
     // center within window
-    uint_least32_t offset = (size - range) / 2;
+    uint_least32_t offset = ((uint_least32_t)size - range) / 2;
     if (min < offset) {
       *cmin = 0;
     } else if (offset + range > max_size) {
-      *cmin = max_size - size;
+      *cmin = (uint_least32_t)(max_size - size);
     } else {
       *cmin = min - offset;
     }
   } else {
     // center window within range
-    uint_least32_t offset = (range - size) / 2;
+    uint_least32_t offset = (range - (uint_least32_t)size) / 2;
     *cmin = min + offset;
   }
 }
@@ -765,12 +766,12 @@ static inline void center(uint_least32_t min, uint_least32_t range, size_t size,
 voxelpicEnum voxelpicLevelEncode(const voxelpicLevel *level_opaque,
                                  voxelpicImage *image) {
   const Level *level = (const Level *)level_opaque;
-  const size_t side = 1 << level->depth;
+  const size_t side = (size_t)1 << level->depth;
   const size_t wide = (image->width / PIXELS_PER_BLOCK) / 4;
   const Voxel *voxel_ptr = level->voxels;
 
   uint_least32_t i_min, k_min, i_max, k_max;
-  i_min = k_min = side;
+  i_min = k_min = (uint_least32_t)side;
   i_max = k_max = 0;
   for (size_t v = 0; v < level->size; ++v, ++voxel_ptr) {
     const uint_least32_t i = voxel_ptr->pos[0];
@@ -781,7 +782,7 @@ voxelpicEnum voxelpicLevelEncode(const voxelpicLevel *level_opaque,
     k_max = MAX(k_max, k + 1);
   }
 
-  const size_t res = side / BB_RESOLUTION;
+  const uint_least32_t res = (uint_least32_t)(side / BB_RESOLUTION);
   fit_down(&i_min, res);
   fit_up(&i_max, res);
   fit_down(&k_min, res);
@@ -956,8 +957,8 @@ void decode_bounding_box(const voxelpicImage *image, size_t side, size_t wide,
   const size_t info_start = 2 * side * PIXELS_PER_BLOCK;
   const size_t info_height = image->height - info_start;
   const size_t scan = image->width;
-  const size_t count = info_height * wide;
-  const size_t res = side / BB_RESOLUTION;
+  const uint_least32_t count = (uint_least32_t)(info_height * wide);
+  const uint_least32_t res = (uint_least32_t)(side / BB_RESOLUTION);
 
   uint_least32_t i0, i1, k0, k1;
   i0 = i1 = k0 = k1 = 0;
@@ -1058,7 +1059,7 @@ voxelpicEnum voxelpicLevelDecode(const voxelpicImage *image,
   Level *level = (Level *)level_opaque;
   const size_t depth = get_depth(image);
   if (depth == VPIC_INVALID_LEVEL) {
-    return depth;
+    return (voxelpicEnum)depth;
   }
 
   level->depth = depth;
@@ -1097,10 +1098,10 @@ voxelpicEnum voxelpicLevelDecode(const voxelpicImage *image,
     const Color *x_color1_ptr = z_color0_ptr + wide;
     const Color *z_depth1_ptr = x_depth1_ptr + wide;
     const Color *z_color1_ptr = x_color1_ptr + wide;
-    const voxelpicInt j = side - r - 1;
-    for (size_t c = 0; c < wide; ++c, ++x_depth0_ptr, ++x_color0_ptr,
-                ++z_depth0_ptr, ++z_color0_ptr, ++x_depth1_ptr, ++x_color1_ptr,
-                ++z_depth1_ptr, ++z_color1_ptr) {
+    const voxelpicInt j = (voxelpicInt)(side - r - 1);
+    for (uint_least16_t c = 0; c < wide; ++c, ++x_depth0_ptr, ++x_color0_ptr,
+                        ++z_depth0_ptr, ++z_color0_ptr, ++x_depth1_ptr,
+                        ++x_color1_ptr, ++z_depth1_ptr, ++z_color1_ptr) {
       voxelpicInt i0, k0, i1, k1;
       color_to_value(*x_depth0_ptr, i_min, i_range, &i0);
       color_to_value(*z_depth0_ptr, k_min, k_range, &k0);

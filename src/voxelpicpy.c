@@ -5,7 +5,6 @@
 #include <numpy/arrayobject.h>
 
 typedef struct voxelpic_state {
-  PyTypeObject *DecodeResultType;
   voxelpicOcTree *octree;
   voxelpicLevel *level;
 } VPICState;
@@ -331,15 +330,8 @@ static PyObject *decode(PyObject *module, PyObject *args, PyObject *keywds) {
     return NULL;
   }
 
-  PyObject *result = PyStructSequence_New(state->DecodeResultType);
-  if (result == NULL) {
-    return NULL;
-  }
-
-  PyStructSequence_SetItem(result, 0, (PyObject *)positions_array);
-  PyStructSequence_SetItem(result, 1, (PyObject *)colors_array);
-  PyStructSequence_SetItem(result, 2, PyLong_FromSize_t(count));
-  return result;
+  return PyTuple_Pack(3, (PyObject *)positions_array, (PyObject *)colors_array,
+                      PyLong_FromSize_t(count));
 }
 
 static PyMethodDef voxelpic_methods[] = {
@@ -350,25 +342,11 @@ static PyMethodDef voxelpic_methods[] = {
     {NULL} /* Sentinel */
 };
 
-static PyStructSequence_Field decode_result_fields[] = {
-    {"positions", "N x (x, y, z, w) positions of the points in space"},
-    {"colors", "N x (r, g, b, a) colors of the points"},
-    {"count", "Number of points in the cloud"}};
-
-static PyStructSequence_Desc decode_result_desc = {"voxelpic.DecodeResult", NULL,
-                                                   decode_result_fields};
-
 static int voxelpic_exec(PyObject *module) {
   VPICState *state = (VPICState *)PyModule_GetState(module);
-
-  state->DecodeResultType = PyStructSequence_NewType(&decode_result_desc);
-  if (state->DecodeResultType == NULL) {
+  if (state == NULL) {
     return -1;
   }
-
-  Py_INCREF(state->DecodeResultType);
-  PyModule_AddObject(module, "DecodeResultType",
-                     (PyObject *)state->DecodeResultType);
 
   state->octree = voxelpicOcTreeNew(1, 10);
   if (state->octree == NULL) {
