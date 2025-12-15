@@ -99,7 +99,8 @@ voxelpicLevelSize(const voxelpicLevel *level);
 VPIC_API(size_t)
 voxelpicLevelDepth(const voxelpicLevel *level);
 VPIC_API(voxelpicEnum)
-voxelpicLevelToCloud(const voxelpicLevel *level, voxelpicPointCloud *cloud, bool truncate);
+voxelpicLevelToCloud(const voxelpicLevel *level, voxelpicPointCloud *cloud,
+                     bool truncate);
 VPIC_API(voxelpicEnum)
 voxelpicLevelEncode(const voxelpicLevel *level, voxelpicImage *image);
 VPIC_API(voxelpicEnum)

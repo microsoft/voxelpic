@@ -9,7 +9,8 @@ setup(
         Extension(
             name="voxelpic",
             sources=["src/voxelpicpy.c", "src/voxelpic.c"],
-            include_dirs=["include/voxelpic", NUMPY_INCLUDE]
+            include_dirs=["include/voxelpic", NUMPY_INCLUDE],
+            extra_compile_args=["-g", "-O0"]
         ),
     ]
 )

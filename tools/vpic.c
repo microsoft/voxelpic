@@ -10,6 +10,7 @@
 #endif
 
 #include <voxelpic/voxelpic.h>
+#include "version.h"
 
 #define MODE_BUILD 0
 #define MODE_ENCODE 1

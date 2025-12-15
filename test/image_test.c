@@ -128,7 +128,7 @@ int main(int argc, char *argv[]) {
     goto error;
   }
 
-  ret = voxelpicLevelToCloud(output_level, actual);
+  ret = voxelpicLevelToCloud(output_level, actual, false);
 
   if (ret) {
     goto error;
