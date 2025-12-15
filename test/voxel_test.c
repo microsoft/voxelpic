@@ -185,7 +185,7 @@ int main(int argc, const char *argv[]) {
     goto error;
   }
 
-  ret = voxelpicLevelToCloud(level, actual);
+  ret = voxelpicLevelToCloud(level, actual, false);
 
   if (ret) {
     goto error;
@@ -215,7 +215,7 @@ int main(int argc, const char *argv[]) {
     goto error;
   }
 
-  ret = voxelpicLevelToCloud(level_io_test, actual);
+  ret = voxelpicLevelToCloud(level_io_test, actual, false);
 
   if (ret) {
     goto error;

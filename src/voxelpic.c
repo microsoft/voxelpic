@@ -4,6 +4,7 @@
 #include <errno.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 typedef union voxelpic_vec4i_t {
@@ -196,13 +197,35 @@ static int compare_voxels(const void *lhs_opaque, const void *rhs_opaque) {
   return 0;
 }
 
+voxelpicEnum level_grow(Level *level, size_t new_capacity) {
+  Voxel *voxels = malloc(new_capacity * sizeof(Voxel));
+  if (voxels == NULL) {
+    return VPIC_OUT_OF_MEMORY;
+  }
+
+  if (level->capacity == 0) {
+    assert(level->voxels == NULL);
+    level->voxels = voxels;
+    level->capacity = new_capacity;
+    level->size = 0;
+    return VPIC_OK;
+  }
+
+  memcpy((void *)voxels, (void *)level->voxels, level->size * sizeof(Voxel));
+  free(level->voxels);
+  level->capacity = new_capacity;
+  level->voxels = voxels;
+
+  return VPIC_OK;
+}
+
 voxelpicEnum build_level(Level *level, Voxel *voxels, size_t size) {
   qsort(voxels, size, sizeof(Voxel), compare_voxels);
 
   // count the unique values
   size_t num_voxels = 1;
   Voxel *src_ptr = voxels;
-  int64_t last = src_ptr->index;
+  uint_least64_t last = src_ptr->index;
   ++src_ptr;
   for (size_t i = 1; i < size; ++i, ++src_ptr) {
     if (src_ptr->index != last) {
@@ -211,13 +234,13 @@ voxelpicEnum build_level(Level *level, Voxel *voxels, size_t size) {
     }
   }
 
-  level->capacity = num_voxels;
-  level->size = num_voxels;
-  level->voxels = malloc(num_voxels * sizeof(Voxel));
-  level->by_ref = true;
-  if (level->voxels == NULL) {
-    return VPIC_OUT_OF_MEMORY;
+  if (level->capacity < num_voxels) {
+    if (level_grow(level, num_voxels)) {
+      return VPIC_OUT_OF_MEMORY;
+    }
   }
+
+  level->size = num_voxels;
 
   src_ptr = voxels;
   Voxel *dst_ptr = level->voxels;
@@ -226,7 +249,7 @@ voxelpicEnum build_level(Level *level, Voxel *voxels, size_t size) {
   dst_ptr->index = src_ptr->index;
   dst_ptr->center = src_ptr->center;
   dst_ptr->color = src_ptr->color;
-  size_t count = 1;
+  int_least32_t count = 1;
   last = src_ptr->index;
   ++src_ptr;
   for (size_t i = 1; i < size; ++i, ++src_ptr) {
@@ -270,9 +293,29 @@ voxelpicOcTree *voxelpicOcTreeNew(size_t min_level, size_t max_level) {
   octree->min_level = min_level;
   octree->max_level = max_level;
   octree->num_levels = max_level - min_level + 1;
-  octree->levels = NULL;
   octree->bounds.min = BOUNDS_MIN;
   octree->bounds.max = BOUNDS_MAX;
+  octree->levels = malloc(sizeof(Level) * octree->num_levels);
+  if (octree->levels == NULL) {
+    free(octree);
+    return NULL;
+  }
+
+  float scale = 0.5f;
+  int_least16_t side = 1;
+  for (size_t depth = 0; depth < octree->max_level + 1;
+       ++depth, scale *= 0.5f, side *= 2) {
+    if (depth >= octree->min_level) {
+      Level *level_ptr = octree->levels + depth - octree->min_level;
+      level_ptr->depth = depth;
+      level_ptr->side = side;
+      level_ptr->capacity = 0;
+      level_ptr->size = 0;
+      level_ptr->voxels = NULL;
+      level_ptr->by_ref = true;
+    }
+  }
+
   return octree;
 }
 
@@ -320,20 +363,12 @@ voxelpicEnum voxelpicOcTreeBuild(voxelpicOcTree *octree_opaque,
     voxel_ptr->center = VEC_ZERO;
   }
 
-  octree->levels = malloc(sizeof(Level) * octree->num_levels);
-  if (octree->levels == NULL) {
-    free(octree);
-    return VPIC_OUT_OF_MEMORY;
-  }
-
   float scale = 0.5f;
   int_least16_t side = 1;
   for (size_t level = 0; level < octree->max_level + 1;
        ++level, scale *= 0.5f, side *= 2) {
     if (level >= octree->min_level) {
       Level *level_ptr = octree->levels + level - octree->min_level;
-      level_ptr->depth = level;
-      level_ptr->side = side;
       ret = build_level(level_ptr, voxels, cloud_size);
       if (ret) {
         goto end;
@@ -421,7 +456,7 @@ size_t voxelpicLevelDepth(const voxelpicLevel *level_opaque) {
 }
 
 voxelpicEnum voxelpicLevelToCloud(const voxelpicLevel *level_opaque,
-                                  voxelpicPointCloud *cloud) {
+                                  voxelpicPointCloud *cloud, bool truncate) {
   const Level *level = (const Level *)level_opaque;
 
   if (cloud == NULL) {
@@ -437,7 +472,7 @@ voxelpicEnum voxelpicLevelToCloud(const voxelpicLevel *level_opaque,
       return VPIC_BAD_POINTER;
     }
 
-    if (cloud->capacity < level->size) {
+    if (cloud->capacity < level->size && !truncate) {
       return VPIC_TOO_SMALL;
     }
   } else {
@@ -458,8 +493,11 @@ voxelpicEnum voxelpicLevelToCloud(const voxelpicLevel *level_opaque,
   const Voxel *voxel_ptr = level->voxels;
   Vec *position_ptr = cloud->positions;
   Color *color_ptr = cloud->colors;
-  for (size_t i = 0; i < level->size;
-       ++i, ++voxel_ptr, ++position_ptr, ++color_ptr) {
+  size_t size = level->size;
+  if (truncate) {
+    size = size < cloud->capacity ? size : cloud->capacity;
+  }
+  for (size_t i = 0; i < size; ++i, ++voxel_ptr, ++position_ptr, ++color_ptr) {
     *position_ptr = voxel_ptr->center;
     color_ptr->r = (uint_least8_t)voxel_ptr->color.r;
     color_ptr->g = (uint_least8_t)voxel_ptr->color.g;
@@ -650,8 +688,8 @@ voxelpicEnum voxelpicColorToValue(const voxelpicColor *colors, voxelpicInt min,
   return VPIC_OK;
 }
 
-const size_t PIXELS_PER_BLOCK = 1;
-const size_t BB_RESOLUTION = 128;
+#define PIXELS_PER_BLOCK 1
+#define BB_RESOLUTION 128
 
 voxelpicEnum voxelpicLevelImageSize(const voxelpicLevel *level_opaque,
                                     size_t *width, size_t *height) {
@@ -660,7 +698,7 @@ voxelpicEnum voxelpicLevelImageSize(const voxelpicLevel *level_opaque,
     return VPIC_INVALID_LEVEL;
   }
 
-  size_t scale = 1 << (level->depth - 6);
+  size_t scale = (size_t)1 << (level->depth - 6);
   *height = ((135 * PIXELS_PER_BLOCK) * scale);
   *width = (16 * *height) / 9;
   return VPIC_OK;
@@ -710,17 +748,17 @@ static inline void center(uint_least32_t min, uint_least32_t range, size_t size,
                           size_t max_size, uint_least32_t *cmin) {
   if (range <= size) {
     // center within window
-    uint_least32_t offset = (size - range) / 2;
+    uint_least32_t offset = ((uint_least32_t)size - range) / 2;
     if (min < offset) {
       *cmin = 0;
     } else if (offset + range > max_size) {
-      *cmin = max_size - size;
+      *cmin = (uint_least32_t)(max_size - size);
     } else {
       *cmin = min - offset;
     }
   } else {
     // center window within range
-    uint_least32_t offset = (range - size) / 2;
+    uint_least32_t offset = (range - (uint_least32_t)size) / 2;
     *cmin = min + offset;
   }
 }
@@ -728,12 +766,12 @@ static inline void center(uint_least32_t min, uint_least32_t range, size_t size,
 voxelpicEnum voxelpicLevelEncode(const voxelpicLevel *level_opaque,
                                  voxelpicImage *image) {
   const Level *level = (const Level *)level_opaque;
-  const size_t side = 1 << level->depth;
+  const size_t side = (size_t)1 << level->depth;
   const size_t wide = (image->width / PIXELS_PER_BLOCK) / 4;
   const Voxel *voxel_ptr = level->voxels;
 
   uint_least32_t i_min, k_min, i_max, k_max;
-  i_min = k_min = side;
+  i_min = k_min = (uint_least32_t)side;
   i_max = k_max = 0;
   for (size_t v = 0; v < level->size; ++v, ++voxel_ptr) {
     const uint_least32_t i = voxel_ptr->pos[0];
@@ -744,7 +782,7 @@ voxelpicEnum voxelpicLevelEncode(const voxelpicLevel *level_opaque,
     k_max = MAX(k_max, k + 1);
   }
 
-  const size_t res = side / BB_RESOLUTION;
+  const uint_least32_t res = (uint_least32_t)(side / BB_RESOLUTION);
   fit_down(&i_min, res);
   fit_up(&i_max, res);
   fit_down(&k_min, res);
@@ -897,28 +935,6 @@ voxelpicEnum voxelpicLevelEncode(const voxelpicLevel *level_opaque,
   return VPIC_OK;
 }
 
-voxelpicEnum level_grow(Level *level, size_t new_capacity) {
-  Voxel *voxels = malloc(new_capacity * sizeof(Voxel));
-  if (voxels == NULL) {
-    return VPIC_OUT_OF_MEMORY;
-  }
-
-  if (level->capacity == 0) {
-    assert(level->voxels == NULL);
-    level->voxels = voxels;
-    level->capacity = new_capacity;
-    level->size = 0;
-    return VPIC_OK;
-  }
-
-  memcpy((void *)voxels, (void *)level->voxels, level->size * sizeof(Voxel));
-  free(level->voxels);
-  level->capacity = new_capacity;
-  level->voxels = voxels;
-
-  return VPIC_OK;
-}
-
 size_t get_depth(const voxelpicImage *image) {
   if (image->width == 480) {
     return 7;
@@ -941,8 +957,8 @@ void decode_bounding_box(const voxelpicImage *image, size_t side, size_t wide,
   const size_t info_start = 2 * side * PIXELS_PER_BLOCK;
   const size_t info_height = image->height - info_start;
   const size_t scan = image->width;
-  const size_t count = info_height * wide;
-  const size_t res = side / BB_RESOLUTION;
+  const uint_least32_t count = (uint_least32_t)(info_height * wide);
+  const uint_least32_t res = (uint_least32_t)(side / BB_RESOLUTION);
 
   uint_least32_t i0, i1, k0, k1;
   i0 = i1 = k0 = k1 = 0;
@@ -1043,7 +1059,7 @@ voxelpicEnum voxelpicLevelDecode(const voxelpicImage *image,
   Level *level = (Level *)level_opaque;
   const size_t depth = get_depth(image);
   if (depth == VPIC_INVALID_LEVEL) {
-    return depth;
+    return (voxelpicEnum)depth;
   }
 
   level->depth = depth;
@@ -1082,10 +1098,10 @@ voxelpicEnum voxelpicLevelDecode(const voxelpicImage *image,
     const Color *x_color1_ptr = z_color0_ptr + wide;
     const Color *z_depth1_ptr = x_depth1_ptr + wide;
     const Color *z_color1_ptr = x_color1_ptr + wide;
-    const voxelpicInt j = side - r - 1;
-    for (size_t c = 0; c < wide; ++c, ++x_depth0_ptr, ++x_color0_ptr,
-                ++z_depth0_ptr, ++z_color0_ptr, ++x_depth1_ptr, ++x_color1_ptr,
-                ++z_depth1_ptr, ++z_color1_ptr) {
+    const voxelpicInt j = (voxelpicInt)(side - r - 1);
+    for (uint_least16_t c = 0; c < wide; ++c, ++x_depth0_ptr, ++x_color0_ptr,
+                        ++z_depth0_ptr, ++z_color0_ptr, ++x_depth1_ptr,
+                        ++x_color1_ptr, ++z_depth1_ptr, ++z_color1_ptr) {
       voxelpicInt i0, k0, i1, k1;
       color_to_value(*x_depth0_ptr, i_min, i_range, &i0);
       color_to_value(*z_depth0_ptr, k_min, k_range, &k0);

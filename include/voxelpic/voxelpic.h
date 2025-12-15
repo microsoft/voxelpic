@@ -1,12 +1,12 @@
 #ifndef _VOXELPIC_H_
 #define _VOXELPIC_H_
 
-#include "version.h"
-
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+
+#define VOXELPIC_VERSION "0.0.1"
 
 typedef union voxelpic_vec4_s {
   float values[4];
@@ -99,7 +99,8 @@ voxelpicLevelSize(const voxelpicLevel *level);
 VPIC_API(size_t)
 voxelpicLevelDepth(const voxelpicLevel *level);
 VPIC_API(voxelpicEnum)
-voxelpicLevelToCloud(const voxelpicLevel *level, voxelpicPointCloud *cloud);
+voxelpicLevelToCloud(const voxelpicLevel *level, voxelpicPointCloud *cloud,
+                     bool truncate);
 VPIC_API(voxelpicEnum)
 voxelpicLevelEncode(const voxelpicLevel *level, voxelpicImage *image);
 VPIC_API(voxelpicEnum)
