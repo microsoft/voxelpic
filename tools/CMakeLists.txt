@@ -1,5 +1,3 @@
-configure_file("${CMAKE_CURRENT_SOURCE_DIR}/version.h.in" "${CMAKE_CURRENT_BINARY_DIR}/version.h" @ONLY)
-
 FetchContent_Declare(
   cargs
   GIT_REPOSITORY https://github.com/likle/cargs
@@ -43,6 +41,7 @@ execute_process(
 
 set(VPIC_BUILD_TOOLCHAIN "${CMAKE_C_COMPILER_ID} ${CMAKE_C_COMPILER_VERSION}")
 
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/version.h.in" "${CMAKE_CURRENT_BINARY_DIR}/version.h" @ONLY)
 
 add_executable(vpic vpic.c)
 

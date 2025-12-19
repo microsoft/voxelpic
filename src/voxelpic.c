@@ -415,12 +415,12 @@ void voxelpicOcTreeFree(voxelpicOcTree *octree_opaque) {
   free(octree);
 }
 
-size_t voxelpicOcTreeMinLevel(const voxelpicOcTree *octree_opaque) {
+size_t voxelpicOcTreeMinDepth(const voxelpicOcTree *octree_opaque) {
   OcTree *octree = (OcTree *)octree_opaque;
   return octree->min_depth;
 }
 
-size_t voxelpicOcTreeMaxLevel(const voxelpicOcTree *octree_opaque) {
+size_t voxelpicOcTreeMaxDepth(const voxelpicOcTree *octree_opaque) {
   OcTree *octree = (OcTree *)octree_opaque;
   return octree->min_depth + octree->num_levels;
 }
@@ -1380,8 +1380,8 @@ cleanup:
   return rc;
 }
 
-voxelpicEnum voxelpicDepthImageSize(size_t depth, size_t *width, size_t *height)
-{
+voxelpicEnum voxelpicDepthImageSize(size_t depth, size_t *width,
+                                    size_t *height) {
   if (depth < 6) {
     return VPIC_INVALID_LEVEL;
   }

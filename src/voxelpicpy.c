@@ -329,19 +329,17 @@ static PyObject *decode(PyObject *module, PyObject *args) {
                       PyLong_FromSize_t(count));
 }
 
-static PyObject* image_shape(PyObject *module, PyObject *args)
-{
+static PyObject *image_shape(PyObject *module, PyObject *args) {
   unsigned int depth;
 
-  if(!PyArg_ParseTuple(args, "I", &depth))
-  {
+  if (!PyArg_ParseTuple(args, "I", &depth)) {
     return NULL;
   }
 
   size_t width, height;
   voxelpicEnum rc = voxelpicDepthImageSize(depth, &width, &height);
 
-  if(rc){
+  if (rc) {
     PyErr_SetString(PyExc_RuntimeError, voxelpicError(rc));
   }
 
