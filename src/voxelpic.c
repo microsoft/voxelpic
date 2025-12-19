@@ -55,8 +55,8 @@ typedef struct bounding_box_s {
 } BoundingBox;
 
 typedef struct octree_s {
-  size_t min_level;
-  size_t max_level;
+  size_t min_depth;
+  size_t max_depth;
   size_t num_levels;
   Level *levels;
   BoundingBox bounds;
@@ -284,15 +284,15 @@ voxelpicEnum build_level(Level *level, Voxel *voxels, size_t size) {
   return VPIC_OK;
 }
 
-voxelpicOcTree *voxelpicOcTreeNew(size_t min_level, size_t max_level) {
+voxelpicOcTree *voxelpicOcTreeNew(size_t min_depth, size_t max_depth) {
   OcTree *octree = malloc(sizeof(OcTree));
   if (octree == NULL) {
     return NULL;
   }
 
-  octree->min_level = min_level;
-  octree->max_level = max_level;
-  octree->num_levels = max_level - min_level + 1;
+  octree->min_depth = min_depth;
+  octree->max_depth = max_depth;
+  octree->num_levels = max_depth - min_depth + 1;
   octree->bounds.min = BOUNDS_MIN;
   octree->bounds.max = BOUNDS_MAX;
   octree->levels = malloc(sizeof(Level) * octree->num_levels);
@@ -303,10 +303,10 @@ voxelpicOcTree *voxelpicOcTreeNew(size_t min_level, size_t max_level) {
 
   float scale = 0.5f;
   int_least16_t side = 1;
-  for (size_t depth = 0; depth < octree->max_level + 1;
+  for (size_t depth = 0; depth < octree->max_depth + 1;
        ++depth, scale *= 0.5f, side *= 2) {
-    if (depth >= octree->min_level) {
-      Level *level_ptr = octree->levels + depth - octree->min_level;
+    if (depth >= octree->min_depth) {
+      Level *level_ptr = octree->levels + depth - octree->min_depth;
       level_ptr->depth = depth;
       level_ptr->side = side;
       level_ptr->capacity = 0;
@@ -365,10 +365,10 @@ voxelpicEnum voxelpicOcTreeBuild(voxelpicOcTree *octree_opaque,
 
   float scale = 0.5f;
   int_least16_t side = 1;
-  for (size_t level = 0; level < octree->max_level + 1;
+  for (size_t level = 0; level < octree->max_depth + 1;
        ++level, scale *= 0.5f, side *= 2) {
-    if (level >= octree->min_level) {
-      Level *level_ptr = octree->levels + level - octree->min_level;
+    if (level >= octree->min_depth) {
+      Level *level_ptr = octree->levels + level - octree->min_depth;
       ret = build_level(level_ptr, voxels, cloud_size);
       if (ret) {
         goto end;
@@ -417,12 +417,12 @@ void voxelpicOcTreeFree(voxelpicOcTree *octree_opaque) {
 
 size_t voxelpicOcTreeMinLevel(const voxelpicOcTree *octree_opaque) {
   OcTree *octree = (OcTree *)octree_opaque;
-  return octree->min_level;
+  return octree->min_depth;
 }
 
 size_t voxelpicOcTreeMaxLevel(const voxelpicOcTree *octree_opaque) {
   OcTree *octree = (OcTree *)octree_opaque;
-  return octree->min_level + octree->num_levels;
+  return octree->min_depth + octree->num_levels;
 }
 
 voxelpicEnum voxelpicOcTreeLevel(const voxelpicOcTree *octree_opaque,
@@ -432,11 +432,11 @@ voxelpicEnum voxelpicOcTreeLevel(const voxelpicOcTree *octree_opaque,
     return VPIC_UNINITIALIZED;
   }
 
-  if (index < octree->min_level) {
+  if (index < octree->min_depth) {
     return VPIC_INVALID_LEVEL;
   }
 
-  index -= octree->min_level;
+  index -= octree->min_depth;
   if (index >= octree->num_levels) {
     return VPIC_INVALID_LEVEL;
   }
@@ -1378,4 +1378,16 @@ file_error:
 cleanup:
   fclose(fp);
   return rc;
+}
+
+voxelpicEnum voxelpicDepthImageSize(size_t depth, size_t *width, size_t *height)
+{
+  if (depth < 6) {
+    return VPIC_INVALID_LEVEL;
+  }
+
+  size_t scale = (size_t)1 << (depth - 6);
+  *height = ((135 * PIXELS_PER_BLOCK) * scale);
+  *width = (16 * *height) / 9;
+  return VPIC_OK;
 }

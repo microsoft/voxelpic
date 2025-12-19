@@ -99,8 +99,8 @@ def generate_point_cloud(path: str, level: int, max_voxels: int):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser("Random cloud generator")
     parser.add_argument("output_dir", type=str)
-    parser.add_argument("--min-level", type=int, default=7)
-    parser.add_argument("--max-level", type=int, default=9)
+    parser.add_argument("--min-depth", type=int, default=7)
+    parser.add_argument("--max-depth", type=int, default=9)
     parser.add_argument("--seed", type=int, default=20080524)
     parser.add_argument("--max-voxels", type=int, default=500000)
     args = parser.parse_args()
@@ -109,7 +109,7 @@ if __name__ == "__main__":
     if not os.path.exists(args.output_dir):
         os.makedirs(args.output_dir)
 
-    for level in range(args.min_level, args.max_level + 1):
+    for level in range(args.min_depth, args.max_depth + 1):
         path = os.path.join(args.output_dir, f"image_{level}.dat")
         if os.path.exists(path):
             print(path, "exists, skipping")

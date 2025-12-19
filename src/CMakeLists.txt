@@ -1,5 +1,3 @@
-configure_file("${CMAKE_CURRENT_SOURCE_DIR}/version.h.in" "${CMAKE_CURRENT_BINARY_DIR}/version.h" @ONLY)
-
 add_library(voxelpic STATIC voxelpic.c)
 
 add_library(voxelpic::voxelpic ALIAS voxelpic)

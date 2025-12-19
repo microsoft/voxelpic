@@ -9,17 +9,15 @@ typedef struct voxelpic_state {
   voxelpicLevel *level;
 } VPICState;
 
-static PyObject *encode(PyObject *module, PyObject *args, PyObject *keywds) {
-  PyObject *positions_array_obj;
-  PyObject *colors_array_obj;
+static PyObject *encode(PyObject *module, PyObject *args) {
+  PyObject *positions_array_obj = NULL;
+  PyObject *colors_array_obj = NULL;
   int depth = 9;
   PyObject *image_array_obj = Py_None;
-  static char *kwlist[] = {"positions", "colors", "depth", "out_image", NULL};
 
   // Parse the Python argument to get the NumPy array object
-  if (!PyArg_ParseTupleAndKeywords(args, keywds, "OO|iO", kwlist,
-                                   &positions_array_obj, &colors_array_obj,
-                                   &depth, &image_array_obj)) {
+  if (!PyArg_ParseTuple(args, "OO|iO", &positions_array_obj, &colors_array_obj,
+                        &depth, &image_array_obj)) {
     return NULL;
   }
 
@@ -170,17 +168,14 @@ static PyObject *encode(PyObject *module, PyObject *args, PyObject *keywds) {
   return (PyObject *)image_array;
 }
 
-static PyObject *decode(PyObject *module, PyObject *args, PyObject *keywds) {
-  PyObject *image_array_obj;
+static PyObject *decode(PyObject *module, PyObject *args) {
+  PyObject *image_array_obj = NULL;
   PyObject *positions_array_obj = Py_None;
   PyObject *colors_array_obj = Py_None;
-  bool truncate = false;
-  static char *kwlist[] = {"image", "truncate", "out_positions", "out_colors",
-                           NULL};
+  int truncate = false;
 
-  if (!PyArg_ParseTupleAndKeywords(args, keywds, "O|pOO", kwlist,
-                                   &image_array_obj, &truncate,
-                                   &positions_array_obj, &colors_array_obj)) {
+  if (!PyArg_ParseTuple(args, "O|pOO", &image_array_obj, &truncate,
+                        &positions_array_obj, &colors_array_obj)) {
     return NULL;
   }
 
@@ -334,11 +329,29 @@ static PyObject *decode(PyObject *module, PyObject *args, PyObject *keywds) {
                       PyLong_FromSize_t(count));
 }
 
+static PyObject* image_shape(PyObject *module, PyObject *args)
+{
+  unsigned int depth;
+
+  if(!PyArg_ParseTuple(args, "I", &depth))
+  {
+    return NULL;
+  }
+
+  size_t width, height;
+  voxelpicEnum rc = voxelpicDepthImageSize(depth, &width, &height);
+
+  if(rc){
+    PyErr_SetString(PyExc_RuntimeError, voxelpicError(rc));
+  }
+
+  return Py_BuildValue("(II)", height, width);
+}
+
 static PyMethodDef voxelpic_methods[] = {
-    {"encode", (PyCFunction)(void (*)(void))encode,
-     METH_VARARGS | METH_KEYWORDS, "encode"},
-    {"decode", (PyCFunction)(void (*)(void))decode,
-     METH_VARARGS | METH_KEYWORDS, "decode"},
+    {"encode", encode, METH_VARARGS, "encode"},
+    {"decode", decode, METH_VARARGS, "decode"},
+    {"image_shape", image_shape, METH_VARARGS, "image_shape"},
     {NULL} /* Sentinel */
 };
 
@@ -382,7 +395,7 @@ static PyModuleDef_Slot voxelpic_slots[] = {
 
 static PyModuleDef voxelpicmoduledef = {
     PyModuleDef_HEAD_INIT,
-    .m_name = "voxelpic",
+    .m_name = "_voxelpic",
     .m_doc = "voxelpic is a Python module which transcodes point clouds to and "
              "from images",
     .m_methods = voxelpic_methods,
@@ -392,7 +405,7 @@ static PyModuleDef voxelpicmoduledef = {
 #endif
     .m_size = sizeof(VPICState)};
 
-PyMODINIT_FUNC PyInit_voxelpic(void) {
+PyMODINIT_FUNC PyInit__voxelpic(void) {
 #ifdef Py_mod_exec
   return PyModuleDef_Init(&voxelpicmoduledef);
 #else

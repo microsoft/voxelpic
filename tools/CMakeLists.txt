@@ -1,3 +1,4 @@
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/version.h.in" "${CMAKE_CURRENT_BINARY_DIR}/version.h" @ONLY)
 
 FetchContent_Declare(
   cargs
@@ -9,12 +10,51 @@ FetchContent_MakeAvailable(cargs)
 
 find_package(PNG)
 
+
+find_package(Git REQUIRED)
+
+execute_process(
+  COMMAND git log -1 --format=%H
+  WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}
+  OUTPUT_VARIABLE VPIC_GIT_HASH
+  OUTPUT_STRIP_TRAILING_WHITESPACE
+  )
+
+execute_process(
+  COMMAND git rev-parse --abbrev-ref HEAD
+  WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}
+  OUTPUT_VARIABLE VPIC_GIT_BRANCH
+  OUTPUT_STRIP_TRAILING_WHITESPACE
+)
+
+execute_process(
+  COMMAND git log -1 --format=%h
+  WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}
+  OUTPUT_VARIABLE VPIC_GIT_SHORT_HASH
+  OUTPUT_STRIP_TRAILING_WHITESPACE
+  )
+
+execute_process(
+  COMMAND git log -1 --format=%aD
+  WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}
+  OUTPUT_VARIABLE VPIC_BUILD_DATE
+  OUTPUT_STRIP_TRAILING_WHITESPACE
+  )
+
+set(VPIC_BUILD_TOOLCHAIN "${CMAKE_C_COMPILER_ID} ${CMAKE_C_COMPILER_VERSION}")
+
+
 add_executable(vpic vpic.c)
 
 target_link_libraries(vpic
   PRIVATE
     voxelpic::voxelpic
     cargs
+)
+
+target_include_directories(vpic
+  PRIVATE
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>
 )
 
 if( PNG_FOUND )

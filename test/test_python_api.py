@@ -1,13 +1,10 @@
-import faulthandler
 import numpy as np
 import voxelpic as vp
+import pytest
 
 
-# TODO add some replica of the existing voxels and images tests
-# but using numpy directly instead of creating test assets first
-
-
-def test_roundtrip():
+@pytest.mark.parametrize("depth", [7, 8, 9])
+def test_transcode(depth: int):
     positions = np.random.rand(1000, 4) * 2 - 1
     positions[:, 3] = 1
     positions = positions.astype(np.float32)
@@ -16,11 +13,13 @@ def test_roundtrip():
     colors[:, 3] = 255
     colors = colors.astype(np.uint8)
 
-    expected_image = vp.encode(positions, colors)
+    expected_image = vp.encode(positions, colors, depth)
+    expected_shape = vp.image_shape(depth)
+    assert expected_image.shape[:2] == expected_shape
     expected_pos, expected_clr, expected_count = vp.decode(expected_image)
 
     actual_image = np.zeros_like(expected_image)
-    vp.encode(expected_pos, expected_clr, out_image=actual_image)
+    vp.encode(expected_pos, expected_clr, depth, out_image=actual_image)
 
     np.testing.assert_array_equal(actual_image, expected_image)
 
@@ -32,6 +31,4 @@ def test_roundtrip():
 
 
 if __name__ == "__main__":
-    faulthandler.enable() 
-
-    test_roundtrip()
+    test_transcode(9)
