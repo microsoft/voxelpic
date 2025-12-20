@@ -318,6 +318,8 @@ static PyObject *decode(PyObject *module, PyObject *args) {
   cloud.positions = (voxelpicVec4 *)PyArray_DATA(positions_array);
   cloud.colors = (voxelpicColor *)PyArray_DATA(colors_array);
 
+  size_t depth = voxelpicLevelDepth(state->level);
+
   rc = voxelpicLevelToCloud(state->level, &cloud, truncate);
 
   if (rc) {
@@ -325,8 +327,8 @@ static PyObject *decode(PyObject *module, PyObject *args) {
     return NULL;
   }
 
-  return PyTuple_Pack(3, (PyObject *)positions_array, (PyObject *)colors_array,
-                      PyLong_FromSize_t(count));
+  return PyTuple_Pack(4, (PyObject *)positions_array, (PyObject *)colors_array,
+                      PyLong_FromSize_t(count), PyLong_FromSize_t(depth));
 }
 
 static PyObject *image_shape(PyObject *module, PyObject *args) {
@@ -346,10 +348,23 @@ static PyObject *image_shape(PyObject *module, PyObject *args) {
   return Py_BuildValue("(II)", height, width);
 }
 
+static PyObject *voxel_size(PyObject *module, PyObject *args) {
+  unsigned int depth;
+
+  if (!PyArg_ParseTuple(args, "I", &depth)) {
+    return NULL;
+  }
+
+  float voxel_size = voxelpicDepthVoxelSize(depth);
+
+  return Py_BuildValue("f", voxel_size);
+}
+
 static PyMethodDef voxelpic_methods[] = {
     {"encode", encode, METH_VARARGS, "encode"},
     {"decode", decode, METH_VARARGS, "decode"},
     {"image_shape", image_shape, METH_VARARGS, "image_shape"},
+    {"voxel_size", voxel_size, METH_VARARGS, "voxel_size"},
     {NULL} /* Sentinel */
 };
 

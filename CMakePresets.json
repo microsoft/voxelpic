@@ -32,7 +32,8 @@
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_INSTALL_PREFIX": "${sourceDir}/build/dist",
         "CMAKE_C_COMPILER": "clang",
-        "VOXELPIC_BUILD_TESTS": "ON"
+        "VOXELPIC_BUILD_TESTS": "ON",
+        "VOXELPIC_BUILD_TOOLS": "ON"
       }
     },
     {
@@ -42,7 +43,8 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_INSTALL_PREFIX": "${sourceDir}/build/dist",
-        "VOXELPIC_BUILD_TESTS": "ON"
+        "VOXELPIC_BUILD_TESTS": "ON",
+        "VOXELPIC_BUILD_TOOLS": "ON"
       }
     }
   ]

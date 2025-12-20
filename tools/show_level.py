@@ -12,9 +12,9 @@ PointCloud = NamedTuple(
 
 def load_data(path: str):
     with open(path, "rb") as file:
-        struct_size = struct.calcsize("ii")
+        struct_size = struct.calcsize(">ii")
         binary_data = file.read(struct_size)
-        level, num_points = struct.unpack("ii", binary_data)
+        level, num_points = struct.unpack(">ii", binary_data)
         inv_side = 2 ** (-level)
         positions = []
         colors = []

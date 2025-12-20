@@ -1,5 +1,5 @@
 
 
-from .voxelpic import encode, decode, image_shape, DecodeResult
+from .voxelpic import (encode, decode, image_shape, voxel_size, DecodeResult, PointCloud, save_cloud, load_cloud)
 
-__all__ = ["encode", "decode", "image_shape", "DecodeResult"]
+__all__ = ["encode", "decode", "image_shape", "voxel_size", "DecodeResult", "PointCloud", "save_cloud", "load_cloud"]

@@ -62,3 +62,9 @@ if( PNG_FOUND )
 else()
     message("libpng not found: vpic PNG I/O disabled")
 endif()
+
+find_package(Python REQUIRED)
+
+add_custom_command(TARGET vpic POST_BUILD
+                  COMMAND echo Generating sample cloud file
+                  COMMAND ${Python_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cloud_gen.py $<TARGET_FILE_DIR:vpic>/sample_cloud.dat)

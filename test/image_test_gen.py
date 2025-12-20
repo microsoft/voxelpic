@@ -89,7 +89,7 @@ def generate_point_cloud(path: str, level: int, max_voxels: int):
     voxels = list(sorted(voxels))
 
     with open(path, "wb") as file:
-        file.write(struct.pack("ii", level, len(voxels)))
+        file.write(struct.pack(">ii", level, len(voxels)))
         for v in voxels:
             p = v.to_vec(side)
             c = Color.random()

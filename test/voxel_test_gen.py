@@ -66,13 +66,13 @@ def generate_point_cloud(path: str, level: int, bounds: Bounds,
     voxels.sort(key=lambda v: v.index)
 
     with open(path, "wb") as file:
-        file.write(struct.pack("ii", level, num_positions))
+        file.write(struct.pack(">ii", level, num_positions))
         for i in index:
             p = positions[i]
             c = colors[i]
             file.write(struct.pack("fffBBB", *p, *c))
 
-        file.write(struct.pack("i", len(voxels)))
+        file.write(struct.pack(">i", len(voxels)))
         for v in voxels:
             p = v.center
             c = v.color

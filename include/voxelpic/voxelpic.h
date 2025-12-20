@@ -176,34 +176,116 @@ voxelpicOcTreeLevel(const voxelpicOcTree *octree, size_t index,
 VPIC_API(voxelpicEnum)
 voxelpicDepthImageSize(size_t depth, size_t *width, size_t *height);
 
+/// @brief Calculate the voxel size at the given depth.
+/// The value returned is the length of one side of a voxel at the given depth.
+/// @param depth The depth of the level.
+/// @return The size of a voxel at the given depth.
+VPIC_API(float)
+voxelpicDepthVoxelSize(size_t depth);
+
+/// @brief Create a new level with the specified capacity.
+/// If capacity is zero, an empty level is created.
+/// @param capacity The initial capacity of the level.
+/// @note The caller is responsible for freeing the level using
+/// voxelpicLevelFree().
+/// @return Pointer to the new level, or NULL on error.
 VPIC_API(voxelpicLevel *)
 voxelpicLevelNew(size_t capacity);
+
+/// @brief Free the memory associated with a level.
+/// @param level Pointer to the level to free.
+/// @note This does not need to be called on levels obtained using the
+/// voxelpicOcTreeLevel() function, as those levels are owned by the octree.
 VPIC_API(void)
 voxelpicLevelFree(voxelpicLevel *level);
+
+/// @brief Get the number of voxels in the level.
+/// @param level Pointer to the level.
+/// @return The number of voxels in the level.
 VPIC_API(size_t)
 voxelpicLevelSize(const voxelpicLevel *level);
+
+/// @brief Get the depth of the level.
+/// The depth is a value indicating where this level is located in the octree,
+/// and thus the resolution of the voxels in the level.
+/// @param level Pointer to the level.
+/// @return The depth of the level.
 VPIC_API(size_t)
 voxelpicLevelDepth(const voxelpicLevel *level);
+
+/// @brief Convert the level to a point cloud.
+/// Each voxel in the level will be converted to a point located at the voxel's
+/// center, with the voxel's color.
+/// @param level Pointer to the level to convert.
+/// @param cloud Pointer to the point cloud to store the result in.
+/// @param truncate If true, only as many points as will fit in the point
+/// cloud's capacity will be written. If false, and the point cloud's capacity
+/// is less than the number of voxels in the level, an error will be returned.
+/// @return VPIC_OK on success, or an error code on failure.
 VPIC_API(voxelpicEnum)
 voxelpicLevelToCloud(const voxelpicLevel *level, voxelpicPointCloud *cloud,
                      bool truncate);
+
+/// @brief Encode the level into an image.
+/// @param level Pointer to the level to encode.
+/// @param image Pointer to the image to store the result in. The image must be
+/// preallocated to the correct size for the level. Use voxelpicLevelImageSize()
+/// to determine the required size.
+/// @return VPIC_OK on success, or an error code on failure.
 VPIC_API(voxelpicEnum)
 voxelpicLevelEncode(const voxelpicLevel *level, voxelpicImage *image);
+
+/// @brief Decode a level from an image.
+/// @param image Pointer to the image to decode the level from.
+/// @param level Pointer to the level to store the result in. The level must be
+/// preallocated. If it is not large enough to hold the decoded voxels, it will
+/// be reallocated.
+/// @return VPIC_OK on success, or an error code on failure.
 VPIC_API(voxelpicEnum)
 voxelpicLevelDecode(const voxelpicImage *image, voxelpicLevel *level);
+
+/// @brief Calculate the image size required to encode the given level.
+/// @param level Pointer to the level.
+/// @param width Pointer to a size_t that will be set to the required image
+/// width.
+/// @param height Pointer to a size_t that will be set to the required image
+/// height.
+/// @return VPIC_OK on success, or an error code on failure.
 VPIC_API(voxelpicEnum)
 voxelpicLevelImageSize(const voxelpicLevel *image, size_t *width,
                        size_t *height);
+
+/// @brief Save the level to a file.
+/// @param level Pointer to the level to save.
+/// @param path Path to the file to save the level to.
+/// @return VPIC_OK on success, or an error code on failure.
 VPIC_API(voxelpicEnum)
 voxelpicLevelSave(const voxelpicLevel *level, const char *path);
+
+/// @brief Load a level from a file.
+/// @param path Path to the file to load the level from.
+/// @param level Pointer to the level to store the result in. The level must be
+/// preallocated. If it is not large enough to hold the loaded voxels, it will
+/// be reallocated.
+/// @return VPIC_OK on success, or an error code on failure.
 VPIC_API(voxelpicEnum)
 voxelpicLevelLoad(const char *path, voxelpicLevel *level);
 
+/// @brief Create a new image.
+/// @param width The width of the image.
+/// @param height The height of the image.
+/// @return Pointer to the newly created image, or NULL on failure.
 VPIC_API(voxelpicImage *)
 voxelpicImageNew(size_t width, size_t height);
+
+/// @brief Free an image.
+/// @param image Pointer to the image to free.
 VPIC_API(void)
 voxelpicImageFree(voxelpicImage *image);
 
+/// @brief Get a human-readable string for the given error code.
+/// @param errorCode The error code to get the string for.
+/// @return Pointer to a string describing the error code.
 VPIC_API(const char *)
 voxelpicError(voxelpicEnum errorCode);
 
@@ -211,10 +293,32 @@ voxelpicError(voxelpicEnum errorCode);
 
 typedef uint_least32_t voxelpicInt;
 
+/// @brief Convert an array of integer values to colors.
+/// A value from 0 to VPIC_MAX_ENCODE_VALUE will be mapped to a color in a
+/// manner which is robust to compression artifacts. The scheme followed is
+/// a modified version of the hue-codec described here:
+/// https://github.com/jdtremaine/hue-codec/
+/// @param values Pointer to the array of integer values.
+/// @param min Pointer to the minimum value. If *min == *max, the minimum
+/// and maximum values will be computed from the values array.
+/// @param max Pointer to the maximum value. If *min == *max, the minimum
+/// and maximum values will be computed from the values array.
+/// @param colors Pointer to the array of colors to store the result in.
+/// @param count The number of values/colors in the arrays.
+/// @return VPIC_OK on success, or an error code on failure.
 VPIC_API(voxelpicEnum)
 voxelpicValueToColor(const voxelpicInt *values, voxelpicInt *min,
                      voxelpicInt *max, voxelpicColor *colors, size_t count);
 
+/// @brief Convert an array of colors to integer values.
+/// A color encoded using the scheme described in voxelpicValueToColor()
+/// will be converted back to an integer value.
+/// @param colors Pointer to the array of colors.
+/// @param min The minimum value used during encoding.
+/// @param max The maximum value used during encoding.
+/// @param values Pointer to the array of integer values to store the result in.
+/// @param count The number of colors/values in the arrays.
+/// @return VPIC_OK on success, or an error code on failure.
 VPIC_API(voxelpicEnum)
 voxelpicColorToValue(const voxelpicColor *colors, voxelpicInt min,
                      voxelpicInt max, voxelpicInt *values, size_t count);

@@ -1,5 +1,6 @@
 #include "stdio.h"
 
+#include "test.h"
 #include "voxelpic/voxelpic.h"
 
 int read_test_file(const char *path, size_t *level, voxelpicPointCloud **input,
@@ -15,13 +16,13 @@ int read_test_file(const char *path, size_t *level, voxelpicPointCloud **input,
     return 1;
   }
 
-  if (fread(&value, sizeof(value), 1, fp) < 1) {
+  if (read_be(&value, fp) < 1) {
     goto file_error;
   }
 
   *level = (size_t)value;
 
-  if (fread(&value, sizeof(value), 1, fp) < 1) {
+  if (read_be(&value, fp) < 1) {
     goto file_error;
   }
 
@@ -48,7 +49,7 @@ int read_test_file(const char *path, size_t *level, voxelpicPointCloud **input,
     }
   }
 
-  if (fread(&value, sizeof(value), 1, fp) < 1) {
+  if (read_be(&value, fp) < 1) {
     goto file_error;
   }
 

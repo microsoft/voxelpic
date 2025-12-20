@@ -15,9 +15,9 @@ TestData = NamedTuple(
 
 def load_data(path: str):
     with open(path, "rb") as file:
-        struct_size = struct.calcsize("ii")
+        struct_size = struct.calcsize(">ii")
         binary_data = file.read(struct_size)
-        level, num_points = struct.unpack("ii", binary_data)
+        level, num_points = struct.unpack(">ii", binary_data)
         positions = []
         colors = []
         struct_size = struct.calcsize("fffBBB")
@@ -31,9 +31,9 @@ def load_data(path: str):
         cloud_in = PointCloud(np.array(positions, np.float32),
                               np.array(colors, np.float32) / 255)
 
-        struct_size = struct.calcsize("i")
+        struct_size = struct.calcsize(">i")
         binary_data = file.read(struct_size)
-        num_points = struct.unpack("i", binary_data)[0]
+        num_points = struct.unpack(">i", binary_data)[0]
         struct_size = struct.calcsize("fffBBB")
         binary_data = file.read(struct_size * num_points)
         positions = []

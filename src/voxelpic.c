@@ -542,8 +542,8 @@ const char *voxelpicError(voxelpicEnum errorCode) {
   return "Invalid error code";
 }
 
-// https://dev.intelrealsense.com/docs/depth-image-compression-by-colorization-for-intel-realsense-depth-cameras
-// however the equations in ^ are wrong. The equations below are correct
+// This scheme is based on the hue-codec described here:
+// https://github.com/jdtremaine/hue-codec/
 
 // we artificially limit the range to avoid errors at the wraparound
 const uint_least32_t ENC_RANGE = 1274;
@@ -1155,6 +1155,31 @@ voxelpicEnum voxelpicLevelDecode(const voxelpicImage *image,
   return ret;
 }
 
+static int read_be(int_least32_t *value, FILE *fp) {
+  uint8_t bytes[4];
+  if (fread(bytes, sizeof(bytes[0]), 4, fp) < 4) {
+    return -1;
+  }
+
+  *value = (int_least32_t)((bytes[0] << 24) | (bytes[1] << 16) |
+                           (bytes[2] << 8) | (bytes[3]));
+  return 1;
+}
+
+static int write_be(int_least32_t value, FILE *fp) {
+  uint8_t bytes[4];
+  bytes[0] = (uint8_t)((value >> 24) & 0xFF);
+  bytes[1] = (uint8_t)((value >> 16) & 0xFF);
+  bytes[2] = (uint8_t)((value >> 8) & 0xFF);
+  bytes[3] = (uint8_t)(value & 0xFF);
+
+  if (fwrite(bytes, sizeof(bytes[0]), 4, fp) < 4) {
+    return -1;
+  }
+
+  return 1;
+}
+
 voxelpicEnum voxelpicLevelSave(const voxelpicLevel *level_opaque,
                                const char *path) {
   if (level_opaque == NULL) {
@@ -1172,13 +1197,13 @@ voxelpicEnum voxelpicLevelSave(const voxelpicLevel *level_opaque,
 
   int_least32_t value = (int_least32_t)level->depth;
 
-  if (fwrite(&value, sizeof(value), 1, fp) < 1) {
+  if (write_be(value, fp) < 1) {
     goto file_error;
   }
 
   value = (int_least32_t)level->size;
 
-  if (fwrite(&value, sizeof(value), 1, fp) < 1) {
+  if (write_be(value, fp) < 1) {
     goto file_error;
   }
 
@@ -1229,14 +1254,14 @@ voxelpicEnum voxelpicLevelLoad(const char *path, voxelpicLevel *level_opaque) {
 
   int_least32_t value;
 
-  if (fread(&value, sizeof(value), 1, fp) < 1) {
+  if (read_be(&value, fp) < 1) {
     goto file_error;
   }
 
   level->depth = (size_t)value;
   level->side = 1 << level->depth;
 
-  if (fread(&value, sizeof(value), 1, fp) < 1) {
+  if (read_be(&value, fp) < 1) {
     goto file_error;
   }
 
@@ -1290,7 +1315,7 @@ voxelpicEnum voxelpicPointCloudSave(const voxelpicPointCloud *cloud,
 
   int value = (int_least32_t)cloud->size;
 
-  if (fwrite(&value, sizeof(value), 1, fp) < 1) {
+  if (write_be(value, fp) < 1) {
     goto file_error;
   }
 
@@ -1340,7 +1365,7 @@ voxelpicEnum voxelpicPointCloudLoad(const char *path,
   }
 
   int_least32_t value;
-  if (fread(&value, sizeof(value), 1, fp) < 1) {
+  if (read_be(&value, fp) < 1) {
     goto file_error;
   }
 
@@ -1390,4 +1415,8 @@ voxelpicEnum voxelpicDepthImageSize(size_t depth, size_t *width,
   *height = ((135 * PIXELS_PER_BLOCK) * scale);
   *width = (16 * *height) / 9;
   return VPIC_OK;
+}
+
+float voxelpicDepthVoxelSize(size_t depth) {
+  return 2.0f / (float)((size_t)1 << depth);
 }
