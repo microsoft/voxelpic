@@ -57,8 +57,9 @@ target_include_directories(vpic
 )
 
 if( PNG_FOUND )
-  target_include_directories(vpic PRIVATE PNG_INCLUDE_DIRS)
-  target_link_libraries(vpic PRIVATE png)
+  message("libpng found: include_dirs=[${PNG_INCLUDE_DIRS}] libraries=${PNG_LIBRARIES}")
+  target_include_directories(vpic PRIVATE ${PNG_INCLUDE_DIRS})
+  target_link_libraries(vpic PRIVATE ${PNG_LIBRARIES})
   target_compile_definitions(vpic PRIVATE VOXELPIC_PNG)
 else()
   message("libpng not found: vpic PNG I/O disabled")

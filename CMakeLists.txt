@@ -39,6 +39,7 @@ else()
         src/*.c
         src/*.h
         test/*.c
+        test/*.h
         include/voxelpic/*.h
   )
 
