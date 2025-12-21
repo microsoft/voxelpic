@@ -1,3 +1,5 @@
+"""Show voxelpic point cloud data stored in a binary file using an HTML viewer."""
+
 import argparse
 import struct
 from typing import NamedTuple

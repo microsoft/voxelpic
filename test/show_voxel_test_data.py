@@ -1,3 +1,5 @@
+"""This script provides a way to visualize voxel test data stored in a binary file."""
+
 import argparse
 import struct
 from typing import NamedTuple

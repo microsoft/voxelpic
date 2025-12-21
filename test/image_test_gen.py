@@ -1,3 +1,9 @@
+"""Generate random point cloud test data for image tests.
+
+These scripts generate the (somewhat large) test files automatically as
+part of the build process, if testing has been enabled.
+"""
+
 import argparse
 import os
 import random
@@ -10,6 +16,8 @@ Vec = NamedTuple("Vec", [("x", float), ("y", float), ("z", float)])
 
 
 class Index(NamedTuple("Index", [("i", int), ("j", int), ("k", int)])):
+    """Index of a voxel within an OcTree structure."""
+
     def __lt__(self, other: "Index"):
         if sys.byteorder == "little":
             return (self.k, self.j, self.i) < (other.k, other.j, other.i)
@@ -29,6 +37,8 @@ class Index(NamedTuple("Index", [("i", int), ("j", int), ("k", int)])):
 class BoundingBox(NamedTuple("BoundingBox", [("i_min", int), ("k_min", int),
                                              ("i_max", int), ("k_max", int),
                                              ("side", int)])):
+    """A bounding box within an OcTree structure."""
+
     def sample(self) -> Index:
         i = random.randint(self.i_min, self.i_max - 1)
         j = random.randint(0, self.side - 1)
@@ -47,6 +57,7 @@ class BoundingBox(NamedTuple("BoundingBox", [("i_min", int), ("k_min", int),
 
 class Color(NamedTuple("Color", [("red", int), ("green", int),
                                  ("blue", int)])):
+    """RGB color."""
     @staticmethod
     def random():
         return Color(random.randint(0, 255), random.randint(0, 255),
@@ -58,6 +69,7 @@ Voxel = NamedTuple(
 
 
 def generate_point_cloud(path: str, level: int, max_voxels: int):
+    """Generate a random point cloud and save it to a binary file."""
     side = 2 ** level
     bb = BoundingBox.random(side)
 
@@ -97,7 +109,7 @@ def generate_point_cloud(path: str, level: int, max_voxels: int):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser("Random cloud generator")
+    parser = argparse.ArgumentParser("Image test generator")
     parser.add_argument("output_dir", type=str)
     parser.add_argument("--min-depth", type=int, default=7)
     parser.add_argument("--max-depth", type=int, default=9)
