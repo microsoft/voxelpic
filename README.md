@@ -4,7 +4,7 @@ The `voxelpic` C library provides functionality to transcode point clouds
 to and from RGB images. Starting with a sequence of colored point clouds like
 the one below:
 
-[![Bird Scene](docs/bird_scene_thumb.png)](docs/bird_scene.mp4)
+<video src="docs/bird_scene.mp4" width="480" controls></video>
 
 The library builds an OcTree (to a specified depth) for each point cloud in
 the sequence and then encodes a level of that OcTree to an RGB image, which
@@ -19,7 +19,7 @@ color of each voxel and its location in the octree along the axis of projection:
 
 Resulting in a video like this one that encodes the above sequence:
 
-[![Bird voxelpic](docs/bird_vp_thumb.png)](docs/bird_vp.mp4)
+<video src="docs/bird_vp.mp4" width="480" controls></video>
 
 To decode this sequence back into a point cloud, the library decodes the image
 into an OcTree level and then returns a point cloud consisting of voxel centroids
