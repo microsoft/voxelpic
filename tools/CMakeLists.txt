@@ -57,10 +57,11 @@ target_include_directories(vpic
 )
 
 if( PNG_FOUND )
-    target_link_libraries(vpic PRIVATE png)
-    target_compile_definitions(vpic PRIVATE VOXELPIC_PNG)
+  target_include_directories(vpic PRIVATE PNG_INCLUDE_DIRS)
+  target_link_libraries(vpic PRIVATE png)
+  target_compile_definitions(vpic PRIVATE VOXELPIC_PNG)
 else()
-    message("libpng not found: vpic PNG I/O disabled")
+  message("libpng not found: vpic PNG I/O disabled")
 endif()
 
 find_package(Python REQUIRED)

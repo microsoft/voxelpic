@@ -126,7 +126,7 @@ class DecodeResult(NamedTuple("DecodeResult", [("positions", np.ndarray), ("colo
         """
         return PointCloud(self.positions, self.colors)
 
-    def to_scenepic_mesh(self, scene: sp.Scene, layer_id="voxels") -> sp.Mesh:
+    def to_scenepic_mesh(self, scene, layer_id="voxels"):
         """Create a scenepic mesh representing the decoded voxels.
 
         Args:
