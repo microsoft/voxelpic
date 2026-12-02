@@ -150,7 +150,7 @@ voxelpicPointCloud *voxelpicPointCloudNew(size_t capacity) {
     return NULL;
   }
 
-  cloud->capacity = capacity;
+  cloud->capacity = 0;
   cloud->size = 0;
   cloud->positions = NULL;
   cloud->colors = NULL;
@@ -198,6 +198,10 @@ static int compare_voxels(const void *lhs_opaque, const void *rhs_opaque) {
 }
 
 voxelpicEnum level_grow(Level *level, size_t new_capacity) {
+  if (new_capacity > SIZE_MAX / sizeof(Voxel)) {
+    return VPIC_OUT_OF_MEMORY;
+  }
+
   Voxel *voxels = malloc(new_capacity * sizeof(Voxel));
   if (voxels == NULL) {
     return VPIC_OUT_OF_MEMORY;
@@ -1028,7 +1032,11 @@ static inline voxelpicEnum level_append(Level *level, uint_least16_t i,
                                         Color color) {
   voxelpicEnum ret = VPIC_OK;
   if (level->size == level->capacity) {
-    ret = level_grow(level, level->capacity << 1);
+    size_t new_capacity = level->capacity == 0 ? 1 : level->capacity << 1;
+    if (new_capacity < level->capacity) {
+      return VPIC_OUT_OF_MEMORY;
+    }
+    ret = level_grow(level, new_capacity);
     if (ret) {
       return ret;
     }
@@ -1155,14 +1163,14 @@ voxelpicEnum voxelpicLevelDecode(const voxelpicImage *image,
   return ret;
 }
 
-static int read_be(int_least32_t *value, FILE *fp) {
+static int read_be(uint32_t *value, FILE *fp) {
   uint8_t bytes[4];
   if (fread(bytes, sizeof(bytes[0]), 4, fp) < 4) {
     return -1;
   }
 
-  *value = (int_least32_t)((bytes[0] << 24) | (bytes[1] << 16) |
-                           (bytes[2] << 8) | (bytes[3]));
+  *value = ((uint32_t)bytes[0] << 24) | ((uint32_t)bytes[1] << 16) |
+           ((uint32_t)bytes[2] << 8) | (uint32_t)bytes[3];
   return 1;
 }
 
@@ -1238,6 +1246,10 @@ cleanup:
 }
 
 voxelpicEnum voxelpicLevelLoad(const char *path, voxelpicLevel *level_opaque) {
+  if (level_opaque == NULL) {
+    return VPIC_BAD_POINTER;
+  }
+
   FILE *fp = fopen(path, "rb");
   if (fp == NULL) {
     perror("Error opening level file for reading");
@@ -1245,30 +1257,38 @@ voxelpicEnum voxelpicLevelLoad(const char *path, voxelpicLevel *level_opaque) {
   }
 
   voxelpicEnum rc = VPIC_OK;
-
-  if (level_opaque == NULL) {
-    return VPIC_BAD_POINTER;
-  }
-
   Level *level = (Level *)level_opaque;
 
-  int_least32_t value;
+  uint32_t value;
 
   if (read_be(&value, fp) < 1) {
     goto file_error;
+  }
+
+  if (value >= 32 || (UINT32_C(1) << value) > INT_LEAST16_MAX) {
+    rc = VPIC_INVALID_LEVEL;
+    goto cleanup;
   }
 
   level->depth = (size_t)value;
-  level->side = 1 << level->depth;
+  level->side = (int_least16_t)(UINT32_C(1) << level->depth);
 
   if (read_be(&value, fp) < 1) {
     goto file_error;
+  }
+
+  if (value > INT32_MAX) {
+    rc = VPIC_IO_ERROR;
+    goto cleanup;
   }
 
   size_t size = (size_t)value;
 
   if (size > level->capacity) {
-    level_grow(level, size);
+    rc = level_grow(level, size);
+    if (rc) {
+      goto cleanup;
+    }
   }
 
   level->size = 0;
@@ -1284,7 +1304,10 @@ voxelpicEnum voxelpicLevelLoad(const char *path, voxelpicLevel *level_opaque) {
       goto file_error;
     }
 
-    level_append(level, pos[0], pos[1], pos[2], color);
+    rc = level_append(level, pos[0], pos[1], pos[2], color);
+    if (rc) {
+      goto cleanup;
+    }
   }
 
   goto cleanup;
@@ -1352,6 +1375,10 @@ cleanup:
 
 voxelpicEnum voxelpicPointCloudLoad(const char *path,
                                     voxelpicPointCloud *cloud) {
+  if (cloud == NULL) {
+    return VPIC_BAD_POINTER;
+  }
+
   FILE *fp = fopen(path, "rb");
   if (fp == NULL) {
     perror("Error opening cloud file for reading");
@@ -1360,13 +1387,14 @@ voxelpicEnum voxelpicPointCloudLoad(const char *path,
 
   voxelpicEnum rc = VPIC_OK;
 
-  if (cloud == NULL) {
-    return VPIC_BAD_POINTER;
-  }
-
-  int_least32_t value;
+  uint32_t value;
   if (read_be(&value, fp) < 1) {
     goto file_error;
+  }
+
+  if (value > INT32_MAX) {
+    rc = VPIC_IO_ERROR;
+    goto cleanup;
   }
 
   size_t size = (size_t)value;
@@ -1374,7 +1402,8 @@ voxelpicEnum voxelpicPointCloudLoad(const char *path,
   if (size > cloud->capacity) {
     voxelpicEnum err = cloud_grow(cloud, size);
     if (err) {
-      return err;
+      rc = err;
+      goto cleanup;
     }
   }
 
